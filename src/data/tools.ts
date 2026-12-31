@@ -58,7 +58,7 @@ export const tools: Tool[] = [
     title: 'We already solved this last month',
     body: "Transcripts searches every old Claude Code, Codex and Cursor session on my machine, so we don't solve it twice.",
     href: 'https://transcriptsmcp.dev',
-    source: 'https://github.com/Stormix/transcripts-mcp',
+    source: 'https://github.com/stormixlabs/transcripts-mcp',
     kind: 'Session search',
     needs: 'Node 24 or later',
   },
