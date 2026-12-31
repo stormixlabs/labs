@@ -379,13 +379,6 @@ fn cues(b: Bench, dt: f32) -> u32 {
 /// Callers a pulse runs to, by how far back they stand.
 const REACHED: [f32; 2] = [2.8, 0.8]
 
-/// Writes one sound, numbered from 0, as samples from -1 to 1. Answers its length in samples.
-@export("lab_sound")
-pub fn lab_sound(n: u32, rate: f32, mut out: [f32]) -> u32 {
-    if n >= lab.sound.COUNT || rate < 8000.0 { return 0 }
-    lab.sound.render(1 << n, rate, mut out)
-}
-
 /// Goes straight to one tool at a good moment, for people who asked for less motion.
 @export("lab_rest")
 pub fn lab_rest(id: u64, stop: f32) -> bool {

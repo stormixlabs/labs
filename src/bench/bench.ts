@@ -9,25 +9,26 @@ interface Lab {
   lab_open(): bigint;
   lab_letters(id: bigint, pointer: number, length: number): number;
   lab_rest(id: bigint, stop: number): number;
-  lab_sound(n: number, rate: number, pointer: number, length: number): number;
   lab_frame(
     id: bigint, w: number, h: number, dt: number, stop: number, x: number, y: number, over: number, dot: number, pointer: number, length: number,
   ): number;
 }
 
-/** How loud each sound plays, in the order bench/sound.blood numbers them, and the shortest wait between two of it. */
+const recordings = import.meta.glob<string>('./sounds/*.mp3', { eager: true, query: '?url', import: 'default' });
+
+/** The recordings for each cue in the order of bench/sound.blood, how loud they play and the shortest wait between two. */
 const SOUNDS = [
-  { gain: 0.3, wait: 0.05 }, // a block knocks
-  { gain: 0.26, wait: 0.04 }, // a part lands
-  { gain: 0.12, wait: 0.03 }, // a key
-  { gain: 0.24, wait: 0.2 }, // send
-  { gain: 0.13, wait: 0.6 }, // dots
-  { gain: 0.26, wait: 0.2 }, // your pick
-  { gain: 0.12, wait: 0.5 }, // a thread
-  { gain: 0.09, wait: 0.8 }, // the pen
-  { gain: 0.4, wait: 0.1 }, // a wall sets
-  { gain: 0.2, wait: 0.3 }, // a file slides up
-  { gain: 0.1, wait: 0.9 }, // the camera flies
+  { takes: ['knock-1', 'knock-2'], gain: 0.5, wait: 0.05 },
+  { takes: ['part-1', 'part-2'], gain: 0.4, wait: 0.04 },
+  { takes: ['key-1', 'key-2'], gain: 0.22, wait: 0.03 },
+  { takes: ['send'], gain: 0.4, wait: 0.2 },
+  { takes: ['dots'], gain: 0.26, wait: 0.6 },
+  { takes: ['pick'], gain: 0.45, wait: 0.2 },
+  { takes: ['thread'], gain: 0.22, wait: 0.5 },
+  { takes: ['pen'], gain: 0.28, wait: 0.8 },
+  { takes: ['wall'], gain: 0.6, wait: 0.1 },
+  { takes: ['paper'], gain: 0.32, wait: 0.3 },
+  { takes: ['flight'], gain: 0.2, wait: 0.9 },
 ];
 
 async function start(stage: HTMLElement, toggle: HTMLButtonElement) {
@@ -135,44 +136,66 @@ async function start(stage: HTMLElement, toggle: HTMLButtonElement) {
   }
 
   // Sound is off until someone asks for it.
-  let audio: { context: AudioContext; out: GainNode; buffers: AudioBuffer[]; next: number[] } | undefined;
+  interface Take {
+    buffer: AudioBuffer;
+    /** Seconds of silence that MP3 puts in front. */
+    skip: number;
+  }
+  interface Kit {
+    context: AudioContext;
+    out: AudioNode;
+    takes: Take[][];
+    next: number[];
+  }
+  let kit: Promise<Kit> | undefined;
+  let ready: Kit | undefined;
   let sounding = false;
 
-  function tune() {
-    const context = new AudioContext();
+  async function record(context: AudioContext, name: string): Promise<Take> {
+    const buffer = await context.decodeAudioData(await get(recordings[`./sounds/${name}.mp3`]));
+    const first = buffer.getChannelData(0).findIndex((sample) => Math.abs(sample) > 0.004);
+    return { buffer, skip: Math.max(0, first / buffer.sampleRate - 0.002) };
+  }
+
+  async function open(context: AudioContext): Promise<Kit> {
     const out = new GainNode(context, { gain: 0.8 });
     out.connect(new DynamicsCompressorNode(context, { threshold: -14, ratio: 4 })).connect(context.destination);
-    const most = Math.ceil(context.sampleRate * 1.5);
-    const samples = reserve(most * 4);
-    const buffers = SOUNDS.map((_, n) => {
-      const length = lab.lab_sound(n, context.sampleRate, samples, most) >>> 0;
-      const buffer = context.createBuffer(1, Math.max(1, length), context.sampleRate);
-      buffer.copyToChannel(new Float32Array(lab.memory.buffer, samples, length).slice(), 0);
-      return buffer;
-    });
-    lab.blood_free(samples, most * 4);
-    return { context, out, buffers, next: SOUNDS.map(() => 0) };
+    const takes = await Promise.all(SOUNDS.map((sound) => Promise.all(sound.takes.map((name) => record(context, name)))));
+    return { context, out, takes, next: SOUNDS.map(() => 0) };
   }
 
   function play(heard: number) {
-    if (!sounding || !audio || !heard) return;
-    const now = audio.context.currentTime;
+    if (!sounding || !ready || !heard) return;
+    const { context, out, takes, next } = ready;
+    const now = context.currentTime;
     for (const [n, { gain, wait }] of SOUNDS.entries()) {
-      if (!((heard >> n) & 1) || now < audio.next[n]) continue;
-      audio.next[n] = now + wait;
-      const source = new AudioBufferSourceNode(audio.context, { buffer: audio.buffers[n], playbackRate: 0.94 + Math.random() * 0.12 });
-      source.connect(new GainNode(audio.context, { gain: gain * (0.85 + Math.random() * 0.15) })).connect(audio.out);
-      source.start();
+      if (!((heard >> n) & 1) || now < next[n]) continue;
+      next[n] = now + wait;
+      const { buffer, skip } = takes[n][Math.floor(Math.random() * takes[n].length)];
+      const source = new AudioBufferSourceNode(context, { buffer, playbackRate: 0.96 + Math.random() * 0.08 });
+      source.connect(new GainNode(context, { gain: gain * (0.85 + Math.random() * 0.15) })).connect(out);
+      source.start(0, skip);
     }
   }
 
+  // The context has to be made during the click, or the browser keeps it silent.
+  let speaker: AudioContext | undefined;
   toggle.addEventListener('click', async () => {
-    audio ??= tune();
     sounding = !sounding;
     toggle.setAttribute('aria-pressed', String(sounding));
-    await (sounding ? audio.context.resume() : audio.context.suspend());
-    // One knock, so you know it worked.
-    if (sounding) play(1);
+    speaker ??= new AudioContext();
+    if (!sounding) return speaker.suspend();
+    try {
+      await speaker.resume();
+      ready = await (kit ??= open(speaker));
+      // One knock, so you know it worked.
+      play(1);
+    } catch (error) {
+      kit = undefined;
+      sounding = false;
+      toggle.setAttribute('aria-pressed', 'false');
+      console.error('The sounds could not load:', error);
+    }
   });
   toggle.hidden = false;
 
