@@ -15,3 +15,7 @@ pnpm run deploy   # build and publish to labs.stormix.dev
 - `src/data/tools.ts` holds the words. Its order has to match the order of the tools in `bench.blood`.
 
 On the bench, dots mean something isn't there yet: a draft, a guess or something half forgotten. Everything else is solid.
+
+## License
+
+The code is licensed under the [GNU Affero General Public License, version 3 only](LICENSE). The recordings in `src/bench/sounds/` were made with ElevenLabs and aren't covered by it.
