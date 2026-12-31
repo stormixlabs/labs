@@ -1,0 +1,312 @@
+/// An isometric rasterizer. x runs back to the left, y back to the right and z up.
+/// Surfaces are flat and clean. Only something unfinished or unsure is drawn in dots.
+namespace lab.raster
+
+@derive(Copy)
+pub struct P3 { pub x: f32, pub y: f32, pub z: f32 }
+
+@inline
+pub fn at(x: f32, y: f32, z: f32) -> P3 { P3 { x, y, z } }
+
+@inline
+pub fn mix(a: P3, b: P3, t: f32) -> P3 { at(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t) }
+
+/// Which way a face looks: front left, front right or up.
+@derive(Copy, Eq)
+pub enum Side { Left, Right, Top }
+
+/// What is printed on a face.
+@derive(Copy)
+pub enum Paint {
+    Plain
+    Letters { n: u64 }
+    Sign { n: u64, across: f32, down: f32 }
+    Hole { u0: f32, u1: f32, v0: f32, v1: f32 }
+    Page
+}
+
+/// `tone` runs from the page's black to the full colour. `there` is how much of the thing exists yet,
+/// and below 1 it is drawn in dots with whatever is behind showing through.
+@derive(Copy)
+pub struct Dye { pub tone: f32, pub hue: u8, pub there: f32 }
+
+pub const GLYPH: u64 = 128
+const FAR: f32 = -100000.0
+const GROUND: [f32; 3] = [11.0, 13.0, 14.0]
+const PALETTE: [f32; 15] = [250.0, 250.0, 250.0, 139.0, 104.0, 255.0, 240.0, 54.0, 79.0, 255.0, 120.0, 158.0, 255.0, 205.0, 40.0]
+const BAYER: [u8; 64] = [
+    0, 32, 8, 40, 2, 34, 10, 42, 48, 16, 56, 24, 50, 18, 58, 26,
+    12, 44, 4, 36, 14, 46, 6, 38, 60, 28, 52, 20, 62, 30, 54, 22,
+    3, 35, 11, 43, 1, 33, 9, 41, 51, 19, 59, 27, 49, 17, 57, 25,
+    15, 47, 7, 39, 13, 45, 5, 37, 63, 31, 55, 23, 61, 29, 53, 21,
+]
+
+pub struct Screen {
+    pub w: u64
+    pub h: u64
+    pub pixels: Vec<u32>
+    pub near: Vec<f32>
+    pub art: Vec<u8>
+    pub k: f32
+    pub ox: f32
+    pub oy: f32
+    /// 1 for a block in focus, less for its quiet neighbours.
+    pub level: f32
+    /// Pixels along one dot.
+    pub dot: u64
+    /// Line width in pixels.
+    pub pen: f32
+}
+
+pub fn Screen.new() -> Screen {
+    Screen { w: 0, h: 0, pixels: [], near: [], art: [], k: 1.0, ox: 0.0, oy: 0.0, level: 1.0, dot: 3, pen: 1.2 }
+}
+
+pub fn Screen.clear(mut s: Screen, w: u64, h: u64) {
+    if s.w != w || s.h != h {
+        s.w = w
+        s.h = h
+        s.pixels = std.Vec.filled(w * h, 0)
+        s.near = std.Vec.filled(w * h, FAR)
+        return
+    }
+    for v in mut s.pixels { v = 0 }
+    for v in mut s.near { v = FAR }
+}
+
+@inline
+pub fn Screen.sx(s: Screen, p: P3) -> f32 { s.ox + (p.y - p.x) * 0.866 * s.k }
+@inline
+pub fn Screen.sy(s: Screen, p: P3) -> f32 { s.oy - (p.x + p.y) * 0.5 * s.k - p.z * s.k }
+@inline
+fn nearness(p: P3) -> f32 { p.z - p.x - p.y }
+
+fn whole(v: f32, most: u64) -> u64 {
+    if v <= 0.0 { return 0 }
+    let n = v.to_u64()
+    if n > most { most } else { n }
+}
+
+@inline
+fn pack(r: f32, g: f32, b: f32) -> u32 { r.to_u32() | (g.to_u32() << 8) | (b.to_u32() << 16) | 0xff000000 }
+
+fn colour(hue: u8, tone: f32) -> u32 {
+    let i = hue.to_u64() * 3
+    let t = std.f32.clamp(tone, 0.0, 1.0)
+    pack(std.f32.lerp(GROUND[0], PALETTE[i], t), std.f32.lerp(GROUND[1], PALETTE[i + 1], t), std.f32.lerp(GROUND[2], PALETTE[i + 2], t))
+}
+
+@inline
+fn channel(c: u32, by: u32) -> f32 { ((c >> by) & 255).to_f32() }
+
+fn blend(a: u32, b: u32, t: f32) -> u32 {
+    if t <= 0.0 { return a }
+    if t >= 1.0 { return b }
+    let from = if a == 0 { colour(0, 0.0) } else { a }
+    pack(std.f32.lerp(channel(from, 0), channel(b, 0), t), std.f32.lerp(channel(from, 8), channel(b, 8), t), std.f32.lerp(channel(from, 16), channel(b, 16), t))
+}
+
+@inline
+fn absent(s: Screen, there: f32, x: u64, y: u64) -> bool {
+    (BAYER[(y / s.dot % 8) * 8 + x / s.dot % 8].to_f32() + 0.5) / 64.0 >= there
+}
+
+/// Narrows `lo..hi` to the steps where `from + step * i` lies between 0 and 1.
+fn span(from: f32, step: f32, lo: f32, hi: f32) -> (f32, f32) {
+    if step.abs() < 0.0000001 { return if from >= 0.0 && from <= 1.0 { (lo, hi) } else { (1.0, 0.0) } }
+    let a = (0.0 - from) / step
+    let b = (1.0 - from) / step
+    (std.f32.max(lo, std.f32.min(a, b)), std.f32.min(hi, std.f32.max(a, b)))
+}
+
+/// Fills the parallelogram at `o` spanned by `a` and `b`.
+pub fn Screen.face(mut s: Screen, o: P3, a: P3, b: P3, side: Side, dye: Dye, paint: Paint, lined: bool) {
+    if dye.there <= 0.0 { return }
+    let ax = (a.y - a.x) * 0.866 * s.k
+    let ay = 0.0 - (a.x + a.y) * 0.5 * s.k - a.z * s.k
+    let bx = (b.y - b.x) * 0.866 * s.k
+    let by = 0.0 - (b.x + b.y) * 0.5 * s.k - b.z * s.k
+    let det = ax * by - ay * bx
+    if det.abs() < 0.2 { return }
+    let x0 = s.sx(o)
+    let y0 = s.sy(o)
+    let left = x0 + std.f32.min(0.0, ax) + std.f32.min(0.0, bx)
+    let right = x0 + std.f32.max(0.0, ax) + std.f32.max(0.0, bx)
+    let top = y0 + std.f32.min(0.0, ay) + std.f32.min(0.0, by)
+    let foot = y0 + std.f32.max(0.0, ay) + std.f32.max(0.0, by)
+    if right < 0.0 || foot < 0.0 { return }
+    let xa = whole(std.f32.floor(left), s.w)
+    let xb = whole(std.f32.floor(right) + 1.0, s.w)
+    let ya = whole(std.f32.floor(top), s.h)
+    let yb = whole(std.f32.floor(foot) + 1.0, s.h)
+    let du = by / det
+    let dv = 0.0 - ay / det
+    let n0 = nearness(o)
+    let na = nearness(a)
+    let nb = nearness(b)
+    let ua = det.abs() / (bx * bx + by * by).sqrt()
+    let va = det.abs() / (ax * ax + ay * ay).sqrt()
+    let lit = match side { .Left => 0.62, .Right => 0.8, .Top => 1.0 }
+    let bright = dye.tone > 0.5
+    let fill = colour(dye.hue, dye.tone * lit * s.level)
+    let edge = colour(if bright { 0 } else { dye.hue }, if bright { 0.0 } else { 0.92 * s.level })
+    let mark = colour(0, if bright { 0.0 } else { 0.98 * s.level })
+    let line = lined && ua > 5.0 && va > 5.0
+    let solid = dye.there >= 1.0
+    let plain = paint is .Plain
+    for y in ya..yb {
+        let dy = y.to_f32() + 0.5 - y0
+        let dx = xa.to_f32() + 0.5 - x0
+        let u = (dx * by - dy * bx) / det
+        let v = (ax * dy - ay * dx) / det
+        // Only the pixels this row shares with the face, not its whole bounding box.
+        let (lo, hi) = span(u, du, 0.0, (xb - xa).to_f32() - 1.0)
+        let (from, to) = span(v, dv, lo, hi)
+        if from > to { continue }
+        let first = xa + std.f32.ceil(from).to_u64()
+        let past = xa + std.f32.floor(to).to_u64() + 1
+        if past <= first { continue }
+        let skip = (first - xa).to_f32()
+        u += du * skip
+        v += dv * skip
+        let n = n0 + u * na + v * nb
+        let dn = du * na + dv * nb
+        let i = y * s.w + first
+        for x in first..past {
+            if n > s.near[i] && (solid || !absent(s, dye.there, x, y)) {
+                s.near[i] = n
+                let c = if plain { fill } else { printed(s, paint, u, v, fill, mark) }
+                if line {
+                    let rim = std.f32.min(std.f32.min(u, 1.0 - u) * ua, std.f32.min(v, 1.0 - v) * va)
+                    if rim < s.pen + 0.5 { c = blend(edge, c, rim - s.pen + 0.5) }
+                }
+                s.pixels[i] = c
+            }
+            u += du
+            v += dv
+            n += dn
+            i += 1
+        }
+    }
+}
+
+/// Reads the lettering between its samples, so edges stay smooth when it is large.
+fn letter(s: Screen, n: u64, u: f32, v: f32) -> f32 {
+    let x = std.f32.clamp(u * GLYPH.to_f32() - 0.5, 0.0, 126.9)
+    let y = std.f32.clamp(v * GLYPH.to_f32() - 0.5, 0.0, 126.9)
+    let ix = x.to_u64()
+    let iy = y.to_u64()
+    let i = (n * GLYPH + iy) * GLYPH + ix
+    if i + GLYPH + 1 >= s.art.len() { return 0.0 }
+    let fx = x - ix.to_f32()
+    let fy = y - iy.to_f32()
+    let a = std.f32.lerp(s.art[i].to_f32(), s.art[i + 1].to_f32(), fx)
+    let b = std.f32.lerp(s.art[i + GLYPH].to_f32(), s.art[i + GLYPH + 1].to_f32(), fx)
+    let sharp = std.f32.max(1.0, s.k / 14.0)
+    std.f32.clamp((std.f32.lerp(a, b, fy) / 255.0 - 0.5) * sharp + 0.5, 0.0, 1.0)
+}
+
+fn printed(s: Screen, paint: Paint, u: f32, v: f32, fill: u32, mark: u32) -> u32 {
+    match paint {
+        .Plain => fill
+        .Letters { n } => blend(fill, mark, letter(s, n, u, v))
+        .Sign { n, across, down } => {
+            let tx = u * across
+            let ty = v * down
+            if tx >= 1.0 || ty >= 1.0 { fill } else { blend(fill, mark, letter(s, n, tx, ty)) }
+        }
+        .Hole { u0, u1, v0, v1 } => {
+            let inside = std.f32.min(std.f32.min(u - u0, u1 - u), std.f32.min(v - v0, v1 - v))
+            if inside < 0.0 || v0 >= v1 { fill } else if inside < 0.011 { mark } else { colour(0, 0.0) }
+        }
+        .Page => {
+            let row = std.f32.fract(v * 7.0)
+            let line = std.f32.floor(v * 7.0)
+            let reach = 0.55 + 0.32 * std.f32.fract(line * 0.618)
+            if v > 0.13 && v < 0.84 && row > 0.36 && row < 0.64 && u > 0.09 && u < reach { blend(fill, mark, 0.32) } else { fill }
+        }
+    }
+}
+
+/// A box with its nearest corner at `o`.
+pub fn Screen.box(mut s: Screen, o: P3, w: f32, d: f32, h: f32, dye: Dye, top: Paint, right: Paint, left: Paint) {
+    if h <= 0.001 || w <= 0.001 || d <= 0.001 { return }
+    s.face(at(o.x + w, o.y, o.z + h), at(0.0 - w, 0.0, 0.0), at(0.0, 0.0, 0.0 - h), .Left, dye, left, true)
+    s.face(at(o.x, o.y, o.z + h), at(0.0, d, 0.0), at(0.0, 0.0, 0.0 - h), .Right, dye, right, true)
+    s.face(at(o.x + w, o.y, o.z + h), at(0.0, d, 0.0), at(0.0 - w, 0.0, 0.0), .Top, dye, top, true)
+}
+
+/// A line through space, `width` world units thick.
+pub fn Screen.line(mut s: Screen, a: P3, b: P3, width: f32, dye: Dye) {
+    if dye.there <= 0.0 { return }
+    let half = std.f32.max(width * s.k * 0.5, s.pen * 0.5)
+    let x0 = s.sx(a)
+    let y0 = s.sy(a)
+    let dx = s.sx(b) - x0
+    let dy = s.sy(b) - y0
+    let len2 = std.f32.max(dx * dx + dy * dy, 0.0001)
+    let reach = half + 1.0
+    if std.f32.max(x0, x0 + dx) + reach < 0.0 || std.f32.max(y0, y0 + dy) + reach < 0.0 { return }
+    let xa = whole(std.f32.floor(std.f32.min(x0, x0 + dx) - reach), s.w)
+    let xb = whole(std.f32.floor(std.f32.max(x0, x0 + dx) + reach) + 1.0, s.w)
+    let ya = whole(std.f32.floor(std.f32.min(y0, y0 + dy) - reach), s.h)
+    let yb = whole(std.f32.floor(std.f32.max(y0, y0 + dy) + reach) + 1.0, s.h)
+    let n0 = nearness(a) + 0.12
+    let n1 = nearness(b) + 0.12
+    let c = colour(dye.hue, dye.tone * s.level)
+    for y in ya..yb {
+        for x in xa..xb {
+            let px = x.to_f32() + 0.5 - x0
+            let py = y.to_f32() + 0.5 - y0
+            let t = std.f32.clamp((px * dx + py * dy) / len2, 0.0, 1.0)
+            let ex = px - dx * t
+            let ey = py - dy * t
+            let edge = half + 0.5 - (ex * ex + ey * ey).sqrt()
+            if edge > 0.0 {
+                let i = y * s.w + x
+                let n = n0 + (n1 - n0) * t
+                if n > s.near[i] - 0.05 && (dye.there >= 1.0 || !absent(s, dye.there, x, y)) {
+                    s.pixels[i] = blend(s.pixels[i], c, edge)
+                    if edge >= 1.0 { s.near[i] = n }
+                }
+            }
+        }
+    }
+}
+
+@inline
+fn turn(ax: f32, ay: f32, bx: f32, by: f32, px: f32, py: f32) -> f32 {
+    let dx = bx - ax
+    let dy = by - ay
+    (dx * (py - ay) - dy * (px - ax)) / (dx * dx + dy * dy).sqrt()
+}
+
+/// A mouse pointer whose tip is at `p`. It always faces the viewer and sits in front.
+pub fn Screen.pointer(mut s: Screen, p: P3, size: f32, dye: Dye) {
+    if dye.there <= 0.02 { return }
+    let r = size * s.k
+    let x0 = s.sx(p)
+    let y0 = s.sy(p)
+    if x0 + r < 0.0 || y0 + r < 0.0 { return }
+    let rim = std.f32.max(1.5, r * 0.07)
+    let fill = colour(dye.hue, dye.tone * s.level)
+    let edge = colour(0, 0.0)
+    for y in whole(y0 - rim * 3.0, s.h)..whole(y0 + r * 1.2, s.h) {
+        for x in whole(x0 - rim * 3.0, s.w)..whole(x0 + r, s.w) {
+            let px = (x.to_f32() + 0.5 - x0) / r
+            let py = (y.to_f32() + 0.5 - y0) / r
+            // Two triangles that share the line from the tip to the notch.
+            let near_side = std.f32.min(turn(0.0, 0.0, 0.8, 0.68, px, py), std.f32.min(turn(0.8, 0.68, 0.36, 0.74, px, py), turn(0.36, 0.74, 0.0, 0.0, px, py)))
+            let far_side = std.f32.min(turn(0.0, 0.0, 0.36, 0.74, px, py), std.f32.min(turn(0.36, 0.74, 0.06, 1.05, px, py), turn(0.06, 1.05, 0.0, 0.0, px, py)))
+            let inside = if turn(0.0, 0.0, 0.36, 0.74, px, py) < 0.0 {
+                std.f32.min(turn(0.0, 0.0, 0.8, 0.68, px, py), turn(0.8, 0.68, 0.36, 0.74, px, py))
+            } else { std.f32.min(turn(0.36, 0.74, 0.06, 1.05, px, py), turn(0.06, 1.05, 0.0, 0.0, px, py)) }
+            let d = std.f32.max(inside, std.f32.max(near_side, far_side)) * r
+            if d > 0.0 - rim {
+                let i = y * s.w + x
+                s.pixels[i] = blend(blend(s.pixels[i], edge, (d + rim) * dye.there), fill, d * dye.there)
+                s.near[i] = 100000.0
+            }
+        }
+    }
+}

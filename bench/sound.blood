@@ -1,0 +1,141 @@
+/// The sounds of the bench. Solid things are wood. Unfinished things are dots, so they crackle.
+namespace lab.sound
+
+pub const KNOCK: u32 = 1
+pub const PART: u32 = 2
+pub const KEY: u32 = 4
+pub const SEND: u32 = 8
+pub const DOTS: u32 = 16
+pub const PICK: u32 = 32
+pub const THREAD: u32 = 64
+pub const PEN: u32 = 128
+pub const WALL: u32 = 256
+pub const PAPER: u32 = 512
+pub const FLIGHT: u32 = 1024
+pub const COUNT: u32 = 11
+
+@inline
+fn turn(cycles: f32) -> f32 { std.f32.sin((cycles - std.f32.floor(cycles)) * 6.2831853) }
+
+/// The same white noise every time, from the sample's index.
+@inline
+@overflow(wrap)
+fn noise(i: u64) -> f32 {
+    let h = (i + 1) * 0x9e3779b97f4a7c15
+    h = (h ^ (h >> 30)) * 0xbf58476d1ce4e5b9
+    h = h ^ (h >> 27)
+    (h & 0xffff).to_f32() / 32767.5 - 1.0
+}
+
+@inline
+fn fade(t: f32, rate: f32) -> f32 { std.f32.exp(0.0 - t * rate) }
+
+/// A struck piece of wood: four modes that don't line up, the high ones dying first.
+fn wood(t: f32, hz: f32, damp: f32) -> f32 {
+    turn(hz * t) * fade(t, damp) * 0.62 + turn(hz * 2.71 * t) * fade(t, damp * 2.1) * 0.26
+        + turn(hz * 5.15 * t) * fade(t, damp * 4.2) * 0.12 + turn(hz * 8.43 * t) * fade(t, damp * 7.0) * 0.06
+}
+
+/// A plucked string, with the bright partials going first.
+fn string(t: f32, hz: f32, damp: f32) -> f32 {
+    let sum: f32 = 0.0
+    for k in 1..8u64 {
+        let m = k.to_f32()
+        sum += turn(hz * m * (1.0 + 0.0004 * m * m) * t) / m * fade(t, (3.6 + m * 2.4) * damp)
+    }
+    sum
+}
+
+/// How long a sound rings, in seconds.
+pub fn length(kind: u32) -> f32 {
+    match kind {
+        KNOCK => 0.34
+        PART => 0.16
+        KEY => 0.09
+        SEND => 0.42
+        DOTS => 1.0
+        PICK => 0.5
+        THREAD => 0.75
+        PEN => 1.35
+        WALL => 0.55
+        PAPER => 0.38
+        _ => 0.95
+    }
+}
+
+/// Noise with its sharp edge and its rumble rubbed off. `low` and `high` are one-pole cutoffs from 0 to 1.
+@derive(Copy)
+struct Rub { slow: f32, fast: f32 }
+
+fn Rub.step(mut r: Rub, x: f32, low: f32, high: f32) -> f32 {
+    r.fast += (x - r.fast) * high
+    r.slow += (r.fast - r.slow) * low
+    r.fast - r.slow
+}
+
+/// Fills `out` with one sound at `rate` samples a second and answers how many samples it took.
+pub fn render(kind: u32, rate: f32, mut out: [f32]) -> u32 {
+    let long = length(kind)
+    let n = std.num.min((long * rate).to_u64(), out.len())
+    let rub = Rub { slow: 0.0, fast: 0.0 }
+    let body = Rub { slow: 0.0, fast: 0.0 }
+    let peak: f32 = 0.0001
+    let grain: f32 = 0.0
+    let tune: f32 = 1800.0
+    let since: f32 = 1.0
+    for i in 0..n {
+        let t = i.to_f32() / rate
+        let hiss = noise(i)
+        let v = match kind {
+            KNOCK => wood(t, 318.0, 34.0) + turn(132.0 * t) * fade(t, 30.0) * 0.5 + rub.step(hiss, 0.06, 0.4) * fade(t, 260.0) * 0.7
+            PART => wood(t, 640.0, 62.0) + turn(262.0 * t) * fade(t, 70.0) * 0.35 + rub.step(hiss, 0.10, 0.5) * fade(t, 420.0) * 0.7
+            KEY => wood(t, 910.0, 105.0) + turn(330.0 * t) * fade(t, 90.0) * 0.4
+            SEND => {
+                let late = std.f32.max(t - 0.085, 0.0)
+                let second = if t > 0.085 { wood(late, 784.0, 13.0) } else { 0.0 }
+                wood(t, 523.0, 17.0) * 0.8 + second
+            }
+            DOTS => {
+                // Each dot is a tiny tick. They start far apart and crowd together.
+                let p = t / long
+                let chance = 9.0 + 34.0 * p * p
+                since += 1.0 / rate
+                if (noise(i * 7 + 3) + 1.0) * 0.5 < chance / rate {
+                    since = 0.0
+                    tune = 700.0 + (noise(i * 13 + 5) + 1.0) * 700.0
+                    grain = 0.35 + (noise(i * 17 + 9) + 1.0) * 0.3
+                }
+                let dot = (turn(tune * since) * fade(since, 230.0) + turn(tune * 2.71 * since) * fade(since, 480.0) * 0.4) * grain
+                dot * std.f32.min(1.0, (1.0 - p) * 9.0)
+            }
+            PICK => {
+                let hz = 392.0 + 196.0 * (1.0 - fade(t, 34.0))
+                wood(t, hz, 11.0) + turn(hz * 1.5 * t) * fade(t, 9.0) * 0.22
+            }
+            THREAD => string(t, 147.0, 1.0) * 0.5 + rub.step(hiss, 0.1, 0.4) * fade(t, 240.0) * 0.3
+            PEN => {
+                // Three soft plucks that climb as the ring goes round.
+                let second = if t > 0.34 { string(t - 0.34, 247.0, 2.0) } else { 0.0 }
+                let third = if t > 0.68 { string(t - 0.68, 330.0, 2.0) } else { 0.0 }
+                string(t, 220.0, 2.0) * 0.7 + second * 0.8 + third
+            }
+            WALL => {
+                let hz = 62.0 + 44.0 * fade(t, 38.0)
+                turn(hz * t) * fade(t, 9.5) + wood(t, 148.0, 24.0) * 0.45 + rub.step(hiss, 0.02, 0.12) * fade(t, 60.0) * 0.8
+            }
+            // A file slides up its runner: two ticks, the second higher.
+            PAPER => wood(t, 430.0, 52.0) * 0.6 + (if t > 0.12 { wood(t - 0.12, 645.0, 46.0) } else { 0.0 })
+            _ => {
+                // Air going past.
+                let p = t / long
+                let swell = std.f32.sin(p * 3.14159)
+                body.step(rub.step(hiss, 0.010 + 0.03 * swell, 0.03 + 0.10 * swell), 0.012, 0.05 + 0.12 * swell) * swell * swell
+            }
+        }
+        let edge = std.f32.min(t * 1400.0, 1.0) * std.f32.min((long - t) * 60.0, 1.0)
+        out[i] = v * std.f32.max(edge, 0.0)
+        peak = std.f32.max(peak, out[i].abs())
+    }
+    for i in 0..n { out[i] = out[i] / peak }
+    n.to_u32()
+}

@@ -1,0 +1,451 @@
+/// The bench: one block for each tool, with the tool at work on top.
+namespace lab
+
+const SIDE: f32 = 4.2
+const STEP: f32 = 4.75
+const TOOLS: u64 = 6
+
+const WHITE: u8 = 0
+const PURPLE: u8 = 1
+const RED: u8 = 2
+const PINK: u8 = 3
+const YELLOW: u8 = 4
+
+pub struct Bench {
+    screen: lab.raster.Screen
+    age: f32
+    stop: f32
+    lift: [f32; 6]
+    nearest: u64
+}
+
+@inline
+fn at(x: f32, y: f32, z: f32) -> lab.raster.P3 { lab.raster.at(x, y, z) }
+@inline
+fn dye(tone: f32, hue: u8) -> lab.raster.Dye { lab.raster.Dye { tone, hue, there: 1.0 } }
+@inline
+fn draft(tone: f32, hue: u8, there: f32) -> lab.raster.Dye { lab.raster.Dye { tone, hue, there } }
+@inline
+fn ease(t: f32) -> f32 { std.f32.smoothstep(0.0, 1.0, t) }
+
+/// Where each block stands. The order is Sx, In, Vn, Sc, Sk, Tr, as on the page.
+const ROW: [f32; 6] = [1.0, 1.0, 0.0, 0.0, 0.0, 1.0]
+const COLUMN: [f32; 6] = [0.0, 1.0, 1.0, 0.0, 2.0, 2.0]
+/// Nearer blocks first, so what they hide is never painted.
+const ORDER: [u64; 6] = [3, 2, 4, 0, 1, 5]
+/// Where the camera puts each block, as a share of the width.
+const PLACE: [f32; 6] = [0.5, 0.33, 0.67, 0.33, 0.67, 0.33]
+
+fn height(tool: u64) -> f32 { if ROW[tool] > 0.5 { 2.9 } else { 1.25 } }
+
+@derive(Copy)
+struct Shot { x: f32, y: f32, z: f32, sx: f32, sy: f32, k: f32 }
+
+fn shot(tool: u64, w: f32, h: f32) -> Shot {
+    let tall = h > w * 0.95
+    if tool == 0 {
+        let k = if tall { w / 18.5 } else { std.f32.min(w / 24.0, h / 15.0) }
+        // On a short, wide screen the bench moves right, clear of the words.
+        let aside = std.f32.max(0.0, 0.625 - h / w) * w
+        return Shot { x: 4.75, y: 6.9, z: 1.2, sx: if tall { w * 0.52 } else { w * 0.61 + aside }, sy: if tall { h * 0.7 } else { h * 0.64 }, k }
+    }
+    let k = if tall { w / 9.0 } else { std.f32.min(w / 11.8, h / 6.9) }
+    Shot {
+        x: ROW[tool] * STEP + SIDE * 0.5, y: COLUMN[tool] * STEP + SIDE * 0.5, z: height(tool) + 0.6
+        sx: if tall { w * 0.5 } else { w * PLACE[tool] }, sy: if tall { h * 0.36 } else { h * 0.52 }, k
+    }
+}
+
+fn aim(mut b: Bench) {
+    let (w, h) = (b.screen.w.to_f32(), b.screen.h.to_f32())
+    let s = std.f32.clamp(b.stop, 0.0, 5.0)
+    let from = std.f32.floor(s)
+    let a = shot(from.to_u64(), w, h)
+    let c = shot(std.num.min(from.to_u64() + 1, 5), w, h)
+    let t = ease(s - from)
+    // Pulling back a little between blocks makes the move read as a flight.
+    let hop = if from < 0.5 { 0.0 } else { std.f32.sin(t * 3.14159) * 0.22 }
+    let k = std.f32.lerp(a.k, c.k, t) * (1.0 - hop)
+    let x = std.f32.lerp(a.x, c.x, t)
+    let y = std.f32.lerp(a.y, c.y, t)
+    let z = std.f32.lerp(a.z, c.z, t)
+    b.screen.k = k
+    b.screen.ox = std.f32.lerp(a.sx, c.sx, t) - (y - x) * 0.866 * k
+    b.screen.oy = std.f32.lerp(a.sy, c.sy, t) + (x + y) * 0.5 * k + z * k
+}
+
+/// A place to draw in: an origin and a scale.
+@derive(Copy)
+struct Spot { x: f32, y: f32, z: f32, s: f32 }
+
+@inline
+fn Spot.at(p: Spot, x: f32, y: f32, z: f32) -> lab.raster.P3 { at(p.x + x * p.s, p.y + y * p.s, p.z + z * p.s) }
+
+fn put(mut b: Bench, p: Spot, x: f32, y: f32, z: f32, w: f32, d: f32, h: f32, c: lab.raster.Dye) {
+    b.screen.box(p.at(x, y, z), w * p.s, d * p.s, h * p.s, c, .Plain, .Plain, .Plain)
+}
+
+fn stroke(mut b: Bench, p: Spot, a: lab.raster.P3, c: lab.raster.P3, width: f32, d: lab.raster.Dye) {
+    b.screen.line(p.at(a.x, a.y, a.z), p.at(c.x, c.y, c.z), width * p.s, d)
+}
+
+/// A part of a screen: across, down, width, height, how far it floats, its tone and whether it takes the accent.
+@derive(Copy)
+struct Part { u: f32, v: f32, w: f32, h: f32, z: f32, tone: f32, bright: bool }
+
+const PARTS: u64 = 6
+/// The same six parts, laid out three ways: yours, then one from each agent.
+const SCREENS: [Part; 18] = [
+    Part { u: 0.12, v: 0.12, w: 1.26, h: 1.00, z: 0.20, tone: 0.10, bright: false }
+    Part { u: 0.12, v: 1.26, w: 1.02, h: 0.17, z: 0.10, tone: 0.06, bright: false }
+    Part { u: 0.12, v: 1.52, w: 1.26, h: 0.08, z: 0.05, tone: 0.62, bright: false }
+    Part { u: 0.12, v: 1.68, w: 0.90, h: 0.08, z: 0.05, tone: 0.62, bright: false }
+    Part { u: 0.12, v: 1.94, w: 0.62, h: 0.26, z: 0.16, tone: 0.06, bright: true }
+    Part { u: 1.12, v: 1.94, w: 0.26, h: 0.26, z: 0.10, tone: 0.62, bright: false }
+
+    Part { u: 0.00, v: 0.00, w: 1.50, h: 1.50, z: 0.14, tone: 0.98, bright: true }
+    Part { u: 0.14, v: 1.02, w: 1.22, h: 0.30, z: 0.42, tone: 0.06, bright: false }
+    Part { u: 0.14, v: 1.66, w: 1.10, h: 0.08, z: 0.05, tone: 0.62, bright: false }
+    Part { u: 0.14, v: 1.82, w: 0.80, h: 0.08, z: 0.05, tone: 0.62, bright: false }
+    Part { u: 0.14, v: 2.04, w: 1.22, h: 0.24, z: 0.16, tone: 0.06, bright: false }
+    Part { u: 1.10, v: 0.14, w: 0.26, h: 0.26, z: 0.42, tone: 0.06, bright: false }
+
+    Part { u: 0.12, v: 0.86, w: 0.58, h: 1.32, z: 0.28, tone: 0.98, bright: true }
+    Part { u: 0.12, v: 0.14, w: 1.26, h: 0.32, z: 0.10, tone: 0.06, bright: false }
+    Part { u: 0.12, v: 0.56, w: 1.26, h: 0.08, z: 0.05, tone: 0.62, bright: false }
+    Part { u: 0.82, v: 1.62, w: 0.56, h: 0.08, z: 0.05, tone: 0.62, bright: false }
+    Part { u: 0.82, v: 1.86, w: 0.56, h: 0.30, z: 0.16, tone: 0.06, bright: false }
+    Part { u: 0.82, v: 0.86, w: 0.56, h: 0.60, z: 0.18, tone: 0.10, bright: false }
+]
+/// How far down a screen its units stretch, its height, and where it stands on the block.
+const LONG: f32 = 1.3
+const TALL: f32 = 3.12
+const BACK: f32 = 1.62
+
+/// One screen on the canvas. `mine` is how far its parts still are from your layout.
+fn draw_screen(mut b: Bench, p: Spot, y: f32, z: f32, layout: u64, moved: f32, built: f32, there: f32) {
+    put(mut b, p, BACK, y, z, TALL, 1.5, 0.06, draft(0.98, WHITE, there))
+    for n in 0..PARTS {
+        let shown = ease((built - n.to_f32() * 0.16) * 3.4)
+        if shown <= 0.0 { continue }
+        let a = SCREENS[n]
+        let c = SCREENS[layout * PARTS + n]
+        let t = ease((moved * 1.5 - n.to_f32() * 0.1))
+        let (u, v) = (std.f32.lerp(a.u, c.u, t), std.f32.lerp(a.v, c.v, t))
+        let (w, h) = (std.f32.lerp(a.w, c.w, t), std.f32.lerp(a.h, c.h, t))
+        let hop = std.f32.sin(t * 3.14159) * 0.35 + (1.0 - shown) * 0.9
+        let up = std.f32.lerp(a.z, c.z, t) + hop
+        let accent = c.bright && t > 0.5
+        let tone = if accent { 0.98 } else { std.f32.lerp(a.tone, c.tone, if t > 0.5 { 1.0 } else { 0.0 }) }
+        let hue = if accent { PURPLE } else { WHITE }
+        b.screen.box(p.at(BACK + TALL - (v + h) * LONG, y + u, z + 0.06 + up), h * LONG * p.s, w * p.s, 0.035 * p.s, draft(tone, hue, there * shown), .Plain, .Plain, .Plain)
+    }
+}
+
+/// You lay out a screen. Two agents pull variations out of it, you pick one, and the rest go.
+fn draw_ink(mut b: Bench, p: Spot) {
+    let t = std.f32.fract(b.age / 11.0) * 11.0
+    let built = t / 1.5
+    let out = ease((t - 2.6) / 1.1)
+    let moved = std.f32.clamp((t - 3.5) / 1.9, 0.0, 1.0)
+    let sure = ease((t - 5.1) * 1.6)
+    let picked = ease((t - 6.7) * 1.8)
+    let gone = 1.0 - ease((t - 10.2) * 1.7)
+    let open = ease(t * 2.4)
+    let rest = 1.0 - picked * 0.84
+    draw_screen(mut b, p, 1.75, 0.05, 0, 0.0, built, open * gone * rest)
+    if out > 0.0 {
+        let draft_there = 0.34 + sure * 0.66
+        draw_screen(mut b, p, 1.75 - out * 1.75, 0.05 + std.f32.sin(out * 3.14159) * 0.5, 1, moved, 2.0, draft_there * gone * rest)
+        draw_screen(mut b, p, 1.75 + out * 1.75, 0.05 + std.f32.sin(out * 3.14159) * 0.5 + picked * 0.7, 2, moved, 2.0, draft_there * gone)
+    }
+    // Your pointer places the parts, waits, then picks. The agents' pointers carry their copies and rearrange them.
+    // The request you type: it goes in, and the agents start.
+    put(mut b, p, 0.4, 0.55, 0.0, 0.62, 3.9, 0.12, dye(0.98, WHITE))
+    let typed = ease((t - 1.6) / 0.9) * gone
+    put(mut b, p, 0.64, 0.8, 0.12, 0.13, 2.5 * typed, 0.01, dye(0.05, WHITE))
+    let sent = ease((t - 2.4) * 5.0) * gone
+    put(mut b, p, 0.52, 3.95, 0.12, 0.38, 0.38, 0.03 + sent * 0.05, dye(if sent > 0.5 { 0.98 } else { 0.7 }, if sent > 0.5 { PURPLE } else { WHITE }))
+    let step = std.f32.clamp(built * 6.2, 0.0, 5.0)
+    let at_part = SCREENS[step.to_u64()]
+    let place = at(BACK + TALL - (at_part.v + at_part.h * 0.5) * LONG, 1.75 + at_part.u + at_part.w * 0.6, 0.45)
+    let wait = at(0.5, 0.9 + ease((t - 1.6) / 0.9) * 2.5, 0.35)
+    let pick = at(2.7, 4.5, 1.25)
+    let calm = ease((t - 1.6) * 2.0)
+    let go = ease((t - 5.7) * 1.3)
+    let mine = lab.raster.mix(lab.raster.mix(place, wait, calm), pick, go)
+    let working = ease((t - 2.4) * 3.0) * (1.0 - ease((t - 5.5) * 2.0))
+    let sway = std.f32.sin(t * 3.1) * 0.5
+    let dip = std.f32.cos(t * 2.3) * 0.7
+    let one = p.at(3.0 + dip, 2.4 - out * 1.75 + sway * 0.8, 0.8)
+    let two = p.at(3.0 - dip, 2.6 + out * 1.75 - sway * 0.8, 0.8)
+    b.screen.pointer(one, 0.42 * p.s, draft(0.98, PURPLE, working))
+    b.screen.pointer(two, 0.42 * p.s, draft(0.98, PURPLE, working))
+    b.screen.pointer(p.at(mine.x, mine.y, mine.z), 0.46 * p.s, draft(0.98, WHITE, open * gone))
+}
+
+const FUNCTIONS: [(f32, f32, f32); 6] = [
+    (4.5, 0.4, 0.7), (0.4, 4.1, 0.9), (2.4, 4.1, 0.35), (2.4, 0.4, 0.55), (0.4, 2.3, 0.4), (0.4, 0.4, 0.3),
+]
+const CALLERS: [(f32, f32, f32, bool); 3] = [(4.9, 2.7, 0.35, false), (2.8, 0.8, 0.55, true), (0.8, 2.7, 0.4, true)]
+const DIALOG: [(f32, f32, f32, f32); 4] = [
+    (0.94, 0.34, 2.84, 0.34), (2.84, 0.34, 2.84, 3.0), (2.84, 3.0, 0.94, 3.0), (0.94, 3.0, 0.94, 0.34),
+]
+
+fn bend(a: lab.raster.P3, c: lab.raster.P3, t: f32) -> lab.raster.P3 {
+    let m = 1.0 - t
+    let sag = 3.0 * m * m * t
+    let rise = 3.0 * m * t * t
+    let q = m * m * m
+    let r = t * t * t
+    at((q + sag) * a.x + (rise + r) * c.x, (q + sag) * a.y + (rise + r) * c.y, q * a.z + sag * (a.z - 0.7) + rise * (c.z + 0.9) + r * c.z)
+}
+
+/// One function is lifted out, and its callers are still attached. The one in dots is only a guess.
+fn draw_vein(mut b: Bench, p: Spot) {
+    let pull = 1.55 + std.f32.sin(b.age * 1.1) * 0.28
+    let size = 0.8
+    for (x, y, h) in FUNCTIONS { put(mut b, p, x, y, 0.0, size, size, h, dye(0.3, WHITE)) }
+    put(mut b, p, 4.5, 2.3, 0.0, size, size, 0.35, draft(0.62, WHITE, 0.42))
+    b.screen.face(p.at(3.2, 2.2, 0.01), at(0.0, size * p.s, 0.0), at(0.0 - size * p.s, 0.0, 0.0), .Top, dye(0.0, RED), .Plain, true)
+    let from = at(2.8, 2.6, pull)
+    for (x, y, h, sure) in CALLERS {
+        let to = at(x, y, h)
+        for i in 0..24u64 {
+            let t = i.to_f32() / 24.0
+            let run = std.f32.fract(b.age * 0.45 + x * 0.3) * 1.3
+            let beat = std.f32.max(0.0, 1.0 - (run - t).abs() * 9.0)
+            let d = draft(1.0, RED, if sure { 1.0 } else { 0.5 })
+            stroke(mut b, p, bend(from, to, t), bend(from, to, t + 1.0 / 24.0), 0.05 + (if sure { beat * 0.11 } else { 0.03 }), d)
+        }
+    }
+    put(mut b, p, 2.4, 2.2, pull, size, size, 0.7, dye(0.98, RED))
+}
+
+/// A dialog on a board. The pen circles a button, then the agent's answer forms.
+fn draw_board(mut b: Bench, p: Spot) {
+    let t = std.f32.fract(b.age / 7.0) * 7.0
+    let close = 1.0 - ease((t - 6.4) * 2.4)
+    put(mut b, p, 0.0, 0.0, 0.0, 3.5, 5.0, 0.14, dye(0.98, WHITE))
+    let z = 0.16
+    for (x0, y0, x1, y1) in DIALOG { stroke(mut b, p, at(x0, y0, z), at(x1, y1, z), 0.035, dye(0.0, WHITE)) }
+    put(mut b, p, 2.46, 0.56, 0.14, 0.14, 1.2, 0.01, dye(0.06, WHITE))
+    put(mut b, p, 2.2, 0.56, 0.14, 0.08, 2.1, 0.01, dye(0.7, WHITE))
+    put(mut b, p, 2.0, 0.56, 0.14, 0.08, 1.6, 0.01, dye(0.7, WHITE))
+    let answered = ease((t - 2.9) * 1.6) * close
+    put(mut b, p, 1.14, 0.56, 0.14, 0.38, 0.96, 0.05, dye(0.9, WHITE))
+    put(mut b, p, 1.14, 1.76, 0.14, 0.38, 0.96, 0.05 + answered * 0.12, dye(if answered > 0.5 { 0.04 } else { 0.9 }, WHITE))
+    let drawn = ease(t / 1.5) * close
+    for i in 0..44u64 {
+        let u = i.to_f32() / 40.0
+        if u > drawn * 1.1 { break }
+        let v = (i + 1).to_f32() / 40.0
+        let (a0, a1) = (u * 6.2832 + 0.6, v * 6.2832 + 0.6)
+        let (g0, g1) = (0.44 + u * 0.06, 0.44 + v * 0.06)
+        let start = at(1.33 + std.f32.cos(a0) * g0, 2.24 + std.f32.sin(a0) * (g0 + 0.36), 0.36)
+        let end = at(1.33 + std.f32.cos(a1) * g1, 2.24 + std.f32.sin(a1) * (g1 + 0.36), 0.36)
+        stroke(mut b, p, start, end, 0.075, dye(1.0, PINK))
+    }
+    let forming = ease((t - 1.9) * 0.8) * close
+    if forming > 0.0 {
+        let rise = 0.95 + std.f32.sin(b.age * 1.4) * 0.05
+        b.screen.box(p.at(1.95, 3.25, rise), 1.3 * p.s, 1.75 * p.s, 0.08 * p.s, draft(0.98, PINK, forming), .Page, .Plain, .Plain)
+    }
+}
+
+/// A room that builds itself. Each wall starts as dots and sets as it reaches full height.
+fn draw_room(mut b: Bench, p: Spot) {
+    let t = std.f32.fract(b.age / 10.0 + 0.94) * 10.0
+    let gone = 1.0 - ease((t - 9.2) * 1.5)
+    let thick = 0.18
+    let wall = 2.5
+    put(mut b, p, 0.0, 0.0, 0.0, 4.0, 3.0, 0.04, dye(0.2, WHITE))
+    let stages: [f32; 4] = [ease(t * 0.9), ease((t - 0.5) * 0.9), ease((t - 1.0) * 0.9), ease((t - 1.5) * 0.9)]
+    let door = ease((t - 2.8) * 1.6)
+    let pane = ease((t - 3.4) * 1.6)
+    let middle = 0.41
+    for n in 0..4u64 {
+        let g = stages[n]
+        if g <= 0.0 { continue }
+        let there = std.f32.min(g * g * 1.02, gone)
+        let h = wall * (0.35 + 0.65 * g)
+        let c = draft(0.34, WHITE, there)
+        let cap = draft(0.98, WHITE, there)
+        if n == 0 {
+            put(mut b, p, 4.0 - thick, 0.0, 0.0, thick, 3.0, h, c)
+            put(mut b, p, 4.0 - thick, 0.0, h, thick, 3.0, 0.04, cap)
+        } else if n == 1 {
+            put(mut b, p, 0.0, 3.0 - thick, 0.0, 4.0, thick, h, c)
+            put(mut b, p, 0.0, 3.0 - thick, h, 4.0, thick, 0.04, cap)
+        } else if n == 2 {
+            b.screen.box(p.at(0.0, 0.0, 0.0), 4.0 * p.s, thick * p.s, h * p.s, c, .Plain, .Plain, .Hole { u0: 0.225, u1: 0.45, v0: 1.0 - 0.82 * door, v1: 1.02 })
+            put(mut b, p, 0.0, 0.0, h, 4.0, thick, 0.04, cap)
+        } else {
+            b.screen.box(p.at(0.0, 0.0, 0.0), thick * p.s, 3.0 * p.s, h * p.s, c, .Plain, .Hole { u0: 0.3, u1: 0.733, v0: middle - 0.21 * pane, v1: middle + 0.21 * pane }, .Plain)
+            put(mut b, p, 0.0, 0.0, h, thick, 3.0, 0.04, cap)
+        }
+    }
+}
+
+/// A drawer of sessions. The older they are the less of them is left, until one is found.
+fn draw_archive(mut b: Bench, p: Spot) {
+    let turn = b.age / 3.4
+    let now = (std.f32.floor(turn).to_u64() * 3 + 7) % 10
+    let t = std.f32.fract(turn)
+    let pop = ease(t * 4.6) * (1.0 - ease((t - 0.84) * 6.0))
+    put(mut b, p, -0.2, -0.15, 0.0, 3.9, 3.3, 0.12, dye(0.2, WHITE))
+    for n in 0..10u64 {
+        let i = 9 - n
+        let hit = i == now
+        let lift = if hit { pop * 1.3 } else { 0.0 }
+        let x = i.to_f32() * 0.38
+        let tab = 0.15 + (i % 3).to_f32() * 0.95
+        let left = std.f32.clamp(1.12 - i.to_f32() * 0.105, 0.16, 1.0)
+        let there = if hit { left + (1.0 - left) * std.f32.min(1.0, pop * 1.4) } else { left }
+        let c = draft(if hit && pop > 0.25 { 0.98 } else { 0.3 }, WHITE, there)
+        b.screen.box(p.at(x, 0.0, 0.12 + lift), 0.05 * p.s, 3.0 * p.s, 1.7 * p.s, c, .Plain, .Page, .Plain)
+        put(mut b, p, x, tab, 1.82 + lift, 0.05, 0.8, 0.2, c)
+        if hit && pop > 0.3 { put(mut b, p, x - 0.06, 0.24, 1.32 + lift, 0.05, 2.3 * ease((t - 0.18) * 5.0), 0.22, dye(0.98, YELLOW)) }
+    }
+}
+
+fn draw(mut b: Bench) {
+    for n in 0..TOOLS {
+        let tool = ORDER[n]
+        let (x, y) = (ROW[tool] * STEP, COLUMN[tool] * STEP)
+        let h = height(tool)
+        let arrive = ease((b.age - 0.1 * n.to_f32()) / 0.9)
+        let z = (arrive - 1.0) * 11.0 + b.lift[tool] * 0.45
+        let away = std.f32.clamp((b.stop - tool.to_f32()).abs(), 0.0, 1.0)
+        let shown = std.f32.clamp(b.stop, 0.0, 1.0)
+        b.screen.level = 1.0 - away * shown * 0.87
+        if tool == 0 {
+            b.screen.box(at(x, y, z), SIDE, SIDE, h, dye(0.98, WHITE), .Letters { n: 0 }, .Plain, .Plain)
+            continue
+        }
+        b.screen.box(at(x, y, z), SIDE, SIDE, h, dye(0.085, WHITE), .Plain, .Sign { n: tool, across: SIDE / 1.9, down: h / 1.19 }, .Plain)
+        let top = z + h
+        match tool {
+            1 => draw_ink(mut b, Spot { x: x + 0.12, y: y + 0.1, z: top, s: 0.8 })
+            2 => draw_vein(mut b, Spot { x: x + 0.15, y: y + 0.3, z: top, s: 0.7 })
+            3 => draw_board(mut b, Spot { x: x + 0.7, y: y + 0.1, z: top, s: 0.8 })
+            4 => draw_room(mut b, Spot { x: x + 0.25, y: y + 0.7, z: top, s: 0.92 })
+            _ => draw_archive(mut b, Spot { x: x + 0.35, y: y + 0.55, z: top, s: 0.95 })
+        }
+    }
+    b.screen.level = 1.0
+}
+
+/// Whether a loop of `period` seconds passed its moment `when` during this frame.
+fn passed(b: Bench, dt: f32, period: f32, when: f32) -> bool {
+    std.f32.floor((b.age - when) / period) != std.f32.floor((b.age - dt - when) / period)
+}
+
+/// What there is to hear this frame, from the tool in view.
+fn cues(b: Bench, dt: f32) -> u32 {
+    let heard: u32 = 0
+    let tool = std.f32.floor(b.stop + 0.5)
+    if (b.stop - tool).abs() > 0.3 { return 0 }
+    match tool.to_u64() {
+        0 => { for n in 0..TOOLS { if passed(b, dt, 1000000.0, 0.72 + 0.1 * n.to_f32()) { heard |= lab.sound.KNOCK } } }
+        1 => {
+            for n in 0..PARTS { if passed(b, dt, 11.0, 0.4 + 0.24 * n.to_f32()) { heard |= lab.sound.PART } }
+            for n in 0..7u64 { if passed(b, dt, 11.0, 1.7 + 0.1 * n.to_f32() + 0.03 * (n % 3).to_f32()) { heard |= lab.sound.KEY } }
+            if passed(b, dt, 11.0, 2.45) { heard |= lab.sound.SEND }
+            if passed(b, dt, 11.0, 2.75) || passed(b, dt, 11.0, 10.2) { heard |= lab.sound.DOTS }
+            if passed(b, dt, 11.0, 4.1) || passed(b, dt, 11.0, 4.55) || passed(b, dt, 11.0, 5.5) { heard |= lab.sound.PART }
+            if passed(b, dt, 11.0, 6.85) { heard |= lab.sound.PICK }
+        }
+        2 => {
+            for x in REACHED {
+                if std.f32.floor(b.age * 0.45 + x * 0.3 - 0.769) != std.f32.floor((b.age - dt) * 0.45 + x * 0.3 - 0.769) { heard |= lab.sound.THREAD }
+            }
+        }
+        3 => {
+            if passed(b, dt, 7.0, 0.04) { heard |= lab.sound.PEN }
+            if passed(b, dt, 7.0, 2.1) { heard |= lab.sound.DOTS }
+            if passed(b, dt, 7.0, 3.25) { heard |= lab.sound.PART }
+        }
+        4 => {
+            for n in 0..4u64 { if passed(b, dt, 10.0, 0.6 + 1.02 + 0.5 * n.to_f32()) { heard |= lab.sound.WALL } }
+            if passed(b, dt, 10.0, 0.6 + 0.12) || passed(b, dt, 10.0, 0.6 + 9.2) { heard |= lab.sound.DOTS }
+            if passed(b, dt, 10.0, 0.6 + 3.2) || passed(b, dt, 10.0, 0.6 + 3.8) { heard |= lab.sound.PART }
+        }
+        _ => { if passed(b, dt, 3.4, 0.08) { heard |= lab.sound.PAPER } }
+    }
+    heard
+}
+
+/// Callers a pulse runs to, by how far back they stand.
+const REACHED: [f32; 2] = [2.8, 0.8]
+
+/// Writes one sound, numbered from 0, as samples from -1 to 1. Answers its length in samples.
+@export("lab_sound")
+pub fn lab_sound(n: u32, rate: f32, mut out: [f32]) -> u32 {
+    if n >= lab.sound.COUNT || rate < 8000.0 { return 0 }
+    lab.sound.render(1 << n, rate, mut out)
+}
+
+/// Goes straight to one tool at a good moment, for people who asked for less motion.
+@export("lab_rest")
+pub fn lab_rest(id: u64, stop: f32) -> bool {
+    let .Some(b) = std.hot.try_box_take<Bench>(id) else { return false }
+    defer { std.hot.box_put<Bench>(id, move b) }
+    b.stop = stop
+    b.age = 5.6
+    true
+}
+
+@export("lab_open")
+pub fn lab_open() -> u64 {
+    std.hot.box_new<Bench>(Bench { screen: lab.raster.Screen.new(), age: 0.0, stop: 0.0, lift: [0.0; 6], nearest: TOOLS })
+}
+
+/// Takes the lettering: one 128 by 128 mask for each tool.
+@export("lab_letters")
+pub fn lab_letters(id: u64, masks: [u8]) -> bool {
+    let .Some(b) = std.hot.try_box_take<Bench>(id) else { return false }
+    defer { std.hot.box_put<Bench>(id, move b) }
+    b.screen.art = std.Vec.with_capacity<u8>(masks.len())
+    for m in masks { b.screen.art.push(m) }
+    true
+}
+
+/// Draws one frame and answers which sounds start in it, one bit for each. `stop` is the tool the page has scrolled to, and `px`, `py` the pointer from 0 to 1.
+@export("lab_frame")
+pub fn lab_frame(id: u64, w: u32, h: u32, dt: f32, stop: f32, px: f32, py: f32, over: bool, dot: u32, mut out: [u32]) -> u32 {
+    let .Some(b) = std.hot.try_box_take<Bench>(id) else { return 0 }
+    defer { std.hot.box_put<Bench>(id, move b) }
+    let dt = std.f32.clamp(dt, 0.0, 0.05)
+    b.age += dt
+    let was = std.f32.floor(b.stop + 0.5)
+    b.stop += (stop - b.stop) * (1.0 - std.f32.exp(0.0 - dt * 7.0))
+    b.screen.clear(w.to_u64(), h.to_u64())
+    b.screen.dot = std.num.max(dot.to_u64(), 1)
+    b.screen.pen = std.f32.max(1.1, dot.to_f32() * 0.42)
+    aim(mut b)
+    let (sx, sy) = (px * w.to_f32(), py * h.to_f32())
+    let nearest: u64 = TOOLS
+    let best = b.screen.k * b.screen.k * 7.0
+    for tool in 0..TOOLS {
+        let top = at(ROW[tool] * STEP + SIDE * 0.5, COLUMN[tool] * STEP + SIDE * 0.5, height(tool) + 0.3)
+        let dx = b.screen.sx(top) - sx
+        let dy = (b.screen.sy(top) - sy) * 1.5
+        if over && dx * dx + dy * dy < best {
+            best = dx * dx + dy * dy
+            nearest = tool
+        }
+    }
+    for tool in 0..TOOLS {
+        let to = if tool == nearest { 1.0 } else { 0.0 }
+        b.lift[tool] = b.lift[tool] + (to - b.lift[tool]) * (1.0 - std.f32.exp(0.0 - dt * 9.0))
+    }
+    draw(mut b)
+    let n = std.num.min(out.len(), b.screen.pixels.len())
+    for i in 0..n { out[i] = b.screen.pixels[i] }
+    let heard = cues(b, dt)
+    if std.f32.floor(b.stop + 0.5) != was { heard |= lab.sound.FLIGHT }
+    if nearest != b.nearest && nearest < TOOLS && b.stop < 0.5 { heard |= lab.sound.KNOCK }
+    b.nearest = nearest
+    heard
+}

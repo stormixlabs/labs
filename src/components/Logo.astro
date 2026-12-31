@@ -1,9 +1,14 @@
 ---
-import Symbol from './Symbol.astro';
-import Tile from './Tile.astro';
+import symbols from '../data/symbols.json';
 ---
 
-<a class="logo" href="/" aria-label="Stormix Labs, home">
-  <Tile symbol="Sx" label="Labs" class="solid" />
-  <Symbol of="Stormix Labs" />
+<a class="home" href="/">
+  <svg viewBox="0 0 1000 1000" aria-hidden="true">
+    <path fill="#fafafa" d="M0 0H1000V1000H0z"></path>
+    <g fill="#0b0d0e">
+      <path transform="translate(130 870) scale(.68)" d={symbols.Sx.d}></path>
+      <path transform="translate(130 245) scale(.15)" d={symbols.Labs.d}></path>
+    </g>
+  </svg>
+  <span>Stormix Labs</span>
 </a>

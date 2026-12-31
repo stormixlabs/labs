@@ -1,103 +1,72 @@
 ---
-import Evidence from '../components/Evidence.astro';
+import { Image } from 'astro:assets';
+import still from '../bench/still.webp';
 import Logo from '../components/Logo.astro';
 import Symbol from '../components/Symbol.astro';
-import Tile from '../components/Tile.astro';
-import { clients, org, projects } from '../data/projects';
+import { org, tools } from '../data/tools';
 import Base from '../layouts/Base.astro';
 ---
 
 <Base
-  title="Stormix Labs: open source tools for people who build with agents"
-  description="Five free projects that connect to Claude Code, Codex and other AI apps: ink, vein, sidecanvas, sketchup and transcripts."
+  title="Stormix Labs: it annoyed me, so I built it"
+  description="Open source tools by Stormix, who works with agents all day and builds a fix whenever something gets in the way: ink, vein, sidecanvas, sketchup and transcripts."
 >
-  <header class="wrap top">
+  <header>
     <Logo />
-    <a class="button" href={org}>GitHub</a>
+    <nav>
+      <button class="sound" type="button" aria-pressed="false" hidden>Sound</button>
+      <a href={org}>GitHub</a>
+    </nav>
   </header>
-
   <main>
-    <section class="wrap table">
-      <Tile symbol="Sx" label="Labs" class="solid lead" />
-      <div class="intro">
-        <h1>Open source tools for people who build with agents</h1>
-        <p>Five free projects that connect to Claude Code, Codex and other AI apps.</p>
-        <a class="button strong" href={org}>See the source on GitHub</a>
+    <div class="world">
+      <div class="stage">
+        <Image class="still" src={still} alt="" widths={[720, 1440]} sizes="100vw" loading="eager" />
+        <canvas role="img" aria-label="Six blocks on a dark floor. The first reads Labs Sx. Each of the others carries a small working model of a tool: a canvas of screens, a net of functions, a whiteboard, a room and a drawer of files."></canvas>
       </div>
-      <nav class="elements" aria-label="Projects">
-        <Tile symbol="Sx" label="labs" class="solid phone" />
-        {projects.map((p) => <Tile symbol={p.symbol} label={p.name} href={`#${p.name}`} />)}
-        <div class="tile next" aria-hidden="true"><span class="tile-face"><span class="tile-label">next</span></span></div>
-      </nav>
-    </section>
-
-    <div class="wrap rows">
-      {projects.map((p) => (
-        <section class="row" id={p.name} aria-labelledby={`${p.name}-title`}>
-          <div class="about">
-            <p class="name">{p.name}</p>
-            <h2 id={`${p.name}-title`}>{p.title}</h2>
-            <p class="body">{p.body}</p>
-            <p class="actions">
-              <a class="button strong" href={p.action.href} aria-label={p.action.label === 'Download' ? `Download ${p.name}` : undefined}>{p.action.label}</a>
-              <a class="button" href={p.source} aria-label={`Source of ${p.name}`}>Source</a>
+      <section class="stop opening">
+        <div>
+          <h1>It annoyed me, so I built&nbsp;it</h1>
+          <p>I work with agents all day. When something gets in the way, or a tool wants another subscription, I make my own and open source it.</p>
+        </div>
+      </section>
+      {tools.map((tool) => (
+        <section class={`stop ${tool.name}`} id={tool.name}>
+          <div>
+            <h2>{tool.title}</h2>
+            <p>{tool.body}</p>
+            <p class="go">
+              <a href={tool.href}>{tool.name}</a>
+              {tool.source && <a href={tool.source} aria-label={`Source of ${tool.name}`}>Source</a>}
             </p>
-            <Symbol of={p.symbol} />
           </div>
-          <Evidence symbol={p.symbol} />
         </section>
       ))}
     </div>
-
-    <section class="wrap works" aria-labelledby="works-title">
-      <h2 id="works-title">What works with what</h2>
+    <section class="end">
+      <h2>Take whatever annoys you too</h2>
       <table>
-        <thead>
-          <tr>
-            <th scope="col">Project</th>
-            {clients.map((c) => <th scope="col">{c}</th>)}
-            <th scope="col">Also</th>
-            <th scope="col">You need</th>
-          </tr>
+        <thead class="sr">
+          <tr><th scope="col">Symbol</th><th scope="col">Tool</th><th scope="col">What it is</th><th scope="col">What you need</th></tr>
         </thead>
         <tbody>
-          {projects.map((p) => (
+          {tools.map((tool) => (
             <tr>
-              <th scope="row"><span class="project"><Symbol of={p.symbol} />{p.name}</span></th>
-              {clients.map((c) => (
-                <td><span class={p.worksWith.includes(c) ? 'yes' : 'no'}><span class="sr">{p.worksWith.includes(c) ? 'Works' : 'Not documented'}</span></span></td>
-              ))}
-              <td>{p.also}</td>
-              <td>{p.needs}</td>
+              <td><Symbol of={tool.symbol} /></td>
+              <th scope="row"><a href={tool.href}>{tool.name}</a></th>
+              <td>{tool.kind}</td>
+              <td>{tool.needs}</td>
             </tr>
           ))}
         </tbody>
       </table>
-      <p class="legend">A dash means the project doesn't document it yet.</p>
-      <ul class="works-list">
-        {projects.map((p) => (
-          <li>
-            <Symbol of={p.symbol} />
-            <div>
-              <h3 class="sr">{p.name}</h3>
-              <p>{new Intl.ListFormat('en-GB').format([...p.worksWith, ...(p.also ? [p.also.replace('Other', 'other')] : [])])}</p>
-              <p>Needs {p.needs}</p>
-            </div>
-          </li>
-        ))}
-      </ul>
-    </section>
-  </main>
-
-  <footer>
-    <div class="wrap">
-      <Symbol of="Stormix Labs" class="wide" />
-      <div class="stacked"><Symbol of="Stormix" /><Symbol of="Labs" /></div>
-      <div class="notes">
-        <p>Made by <a href="https://stormix.dev">Stormix</a></p>
+      <footer>
+        <p>Made by <a href="https://stormix.dev">Stormix</a>. The bench is drawn live in <a href="https://blood-lang.org">Blood</a>.</p>
         <p>ink, vein, sidecanvas and sketchup are AGPL-3.0. transcripts is MIT.</p>
         <p>SketchUp is a trademark of Trimble Inc. This is an independent project.</p>
-      </div>
-    </div>
-  </footer>
+      </footer>
+      <Symbol of="Stormix Labs" class="word" />
+    </section>
+  </main>
+  <script src="../bench/bench.ts"></script>
 </Base>

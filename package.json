@@ -8,11 +8,11 @@
     "build": "astro build",
     "preview": "wrangler dev",
     "check": "astro check && astro build && wrangler deploy --dry-run",
-    "deploy": "astro build && wrangler deploy"
+    "deploy": "astro build && wrangler deploy",
+    "bench": "cd bench && blood build lab --target wasm32-unknown-unknown --emit cdylib --opt 3 -o ../src/bench/lab.wasm"
   },
   "dependencies": {
     "@fontsource-variable/space-grotesk": "6.0.1",
-    "@fontsource/geist-mono": "6.0.1",
     "astro": "7.5.3"
   },
   "devDependencies": {

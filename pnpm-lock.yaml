@@ -188,9 +188,6 @@ importers:
       '@fontsource-variable/space-grotesk':
         specifier: 6.0.1
         version: 6.0.1
-      '@fontsource/geist-mono':
-        specifier: 6.0.1
-        version: 6.0.1
       astro:
         specifier: 7.5.3
         version: 7.5.3(@types/node@26.6.12)(esbuild@0.28.2)(yaml@2.9.1)
@@ -672,9 +669,6 @@ packages:
 
   '@fontsource-variable/space-grotesk@6.0.1':
     resolution: {integrity: sha512-Ao3YgLXRRPgzwOa57VNGdGcLIoc/bIf8AGRt70Tz3+YoWTKUZAY1540aO3QkX5L5Yj345ze+1vh4AkQS8LimxA==}
-
-  '@fontsource/geist-mono@6.0.1':
-    resolution: {integrity: sha512-WUNAb8cVE25AV5xVRjdBUjre57rjDun0PlblCTf/3b6AuTUuOJmouJVKVmMy6Rk7eedYPpVwW0onJ6PZ1PVvuQ==}
 
   '@img/colour@1.1.0':
     resolution: {integrity: sha512-Td76q7j57o/tLVdgS746cYARfSyxk8iEfRxewL9h4OMzYhbW4TAcppl0mT4eyqXddh6L/jwoM75mo7ixa/pCeQ==}
@@ -2790,8 +2784,6 @@ snapshots:
     optional: true
 
   '@fontsource-variable/space-grotesk@6.0.1': {}
-
-  '@fontsource/geist-mono@6.0.1': {}
 
   '@img/colour@1.1.0': {}
 

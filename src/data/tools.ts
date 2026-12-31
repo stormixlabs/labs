@@ -1,0 +1,65 @@
+export const org = 'https://github.com/stormixlabs';
+
+export interface Tool {
+  symbol: 'In' | 'Vn' | 'Sc' | 'Sk' | 'Tr';
+  name: string;
+  title: string;
+  body: string;
+  href: string;
+  source?: string;
+  kind: string;
+  needs: string;
+}
+
+/** In the order the camera visits them, which is also the order in bench/bench.blood. */
+export const tools: Tool[] = [
+  {
+    symbol: 'In',
+    name: 'ink',
+    title: 'I wanted to draw with my agents',
+    body: "Ink is a design editor we share. They try a version, I fix it, and we're both on the same canvas.",
+    href: 'https://ink.stormix.dev',
+    source: 'https://github.com/Stormix/ink',
+    kind: 'Design editor',
+    needs: 'Windows, Apple silicon Mac',
+  },
+  {
+    symbol: 'Vn',
+    name: 'vein',
+    title: "They kept breaking code they couldn't see",
+    body: "Vein shows an agent what a function is attached to before it pulls. It's still rough, so expect bugs.",
+    href: 'https://vein.stormix.dev',
+    source: 'https://github.com/Stormix/vein',
+    kind: 'Code graph',
+    needs: 'Windows, Linux, Apple silicon Mac',
+  },
+  {
+    symbol: 'Sc',
+    name: 'sidecanvas',
+    title: 'Some things are quicker to circle',
+    body: 'Sidecanvas is a whiteboard for each repo. I mark it up and press Send, and the agent answers on the board.',
+    href: 'https://sidecanvas.stormix.dev',
+    source: 'https://github.com/Stormix/sidecanvas',
+    kind: 'Whiteboard',
+    needs: 'Node 24 or later',
+  },
+  {
+    symbol: 'Sk',
+    name: 'sketchup',
+    title: "I'd rather ask for a wall than draw one",
+    body: 'So my agent can look at the model I have open in SketchUp, measure it and build in it.',
+    href: 'https://github.com/Stormix/sketchup-mcp',
+    kind: 'SketchUp control',
+    needs: 'Windows, SketchUp 2026 or 2027',
+  },
+  {
+    symbol: 'Tr',
+    name: 'transcripts',
+    title: 'We already solved this last month',
+    body: "Transcripts searches every old Claude Code, Codex and Cursor session on my machine, so we don't solve it twice.",
+    href: 'https://transcriptsmcp.dev',
+    source: 'https://github.com/Stormix/transcripts-mcp',
+    kind: 'Session search',
+    needs: 'Node 24 or later',
+  },
+];
