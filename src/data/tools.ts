@@ -39,7 +39,7 @@ export const tools: Tool[] = [
     title: 'Some things are quicker to circle',
     body: 'Sidecanvas is a whiteboard for each repo. I mark it up and press Send, and the agent answers on the board.',
     href: 'https://sidecanvas.stormix.dev',
-    source: 'https://github.com/Stormix/sidecanvas',
+    source: 'https://github.com/stormixlabs/sidecanvas',
     kind: 'Whiteboard',
     needs: 'Node 24 or later',
   },
