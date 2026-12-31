@@ -48,7 +48,7 @@ export const tools: Tool[] = [
     name: 'sketchup',
     title: "I'd rather ask for a wall than draw one",
     body: 'So my agent can look at the model I have open in SketchUp, measure it and build in it.',
-    href: 'https://github.com/Stormix/sketchup-mcp',
+    href: 'https://github.com/stormixlabs/sketchup-mcp',
     kind: 'SketchUp control',
     needs: 'Windows, SketchUp 2026 or 2027',
   },
