@@ -1,0 +1,47 @@
+---
+import { Image } from 'astro:assets';
+import ink from '../assets/ink.webp';
+import vein from '../assets/vein.webp';
+import type { Project } from '../data/projects';
+import Board from './Board.astro';
+import Room from './Room.astro';
+
+interface Props {
+  symbol: Project['symbol'];
+}
+const { symbol } = Astro.props;
+const searches = [
+  ['Claude Code', 'Find the conversation where we added authentication to this project.'],
+  ['Cursor', 'Read my most recent session and summarize what remains to be done.'],
+  ['Codex', 'Search my transcripts for the database migration error.'],
+];
+---
+
+<div class:list={['evidence', `evidence-${symbol}`]}>
+  {symbol === 'In' && (
+    <Image src={ink} alt="The Ink editor with a music player design open. The orange album cover is selected, with its layers on the left and its settings on the right." widths={[640, 1000, 1600, 2000]} sizes="(max-width: 899px) 145vw, 1000px" loading="eager" />
+  )}
+  {symbol === 'Vn' && (
+    <Image src={vein} alt="A knitted swatch that reads LGTM, with one red thread hanging loose." widths={[640, 1000, 1600]} sizes="(max-width: 899px) 135vw, 1000px" />
+  )}
+  {symbol === 'Sc' && <Board />}
+  {symbol === 'Sk' && (
+    <>
+      <p class="prompt">Build a 4 by 3 metre room with a door and a window.</p>
+      <Room />
+    </>
+  )}
+  {symbol === 'Tr' && (
+    <>
+      <ul class="searches">
+        {searches.map(([app, text]) => (
+          <li>
+            <span class="mono">{app}</span>
+            {text}
+          </li>
+        ))}
+      </ul>
+      <code class="command">npx -y transcripts-mcp</code>
+    </>
+  )}
+</div>

@@ -1,0 +1,19 @@
+---
+import Symbol from './Symbol.astro';
+
+interface Props {
+  symbol: 'Sx' | 'In' | 'Vn' | 'Sc' | 'Sk' | 'Tr';
+  label: string;
+  href?: string;
+  class?: string;
+}
+const { symbol, label, href, class: className } = Astro.props;
+const Tag = href ? 'a' : 'div';
+---
+
+<Tag class:list={['tile', className]} href={href}>
+  <span class="tile-face">
+    <span class="tile-label">{label}</span>
+    <Symbol of={symbol} />
+  </span>
+</Tag>

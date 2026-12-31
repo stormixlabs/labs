@@ -1,0 +1,24 @@
+{
+  "name": "stormix-labs",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "wrangler dev",
+    "check": "astro check && astro build && wrangler deploy --dry-run",
+    "deploy": "astro build && wrangler deploy"
+  },
+  "dependencies": {
+    "@fontsource-variable/space-grotesk": "6.0.1",
+    "@fontsource/geist-mono": "6.0.1",
+    "astro": "7.5.3"
+  },
+  "devDependencies": {
+    "@astrojs/check": "0.9.12",
+    "typescript": "6.0.3",
+    "wrangler": "4.177.0"
+  },
+  "packageManager": "pnpm@12.23.0"
+}

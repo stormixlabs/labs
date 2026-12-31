@@ -1,0 +1,103 @@
+---
+import Evidence from '../components/Evidence.astro';
+import Logo from '../components/Logo.astro';
+import Symbol from '../components/Symbol.astro';
+import Tile from '../components/Tile.astro';
+import { clients, org, projects } from '../data/projects';
+import Base from '../layouts/Base.astro';
+---
+
+<Base
+  title="Stormix Labs: open source tools for people who build with agents"
+  description="Five free projects that connect to Claude Code, Codex and other AI apps: ink, vein, sidecanvas, sketchup and transcripts."
+>
+  <header class="wrap top">
+    <Logo />
+    <a class="button" href={org}>GitHub</a>
+  </header>
+
+  <main>
+    <section class="wrap table">
+      <Tile symbol="Sx" label="Labs" class="solid lead" />
+      <div class="intro">
+        <h1>Open source tools for people who build with agents</h1>
+        <p>Five free projects that connect to Claude Code, Codex and other AI apps.</p>
+        <a class="button strong" href={org}>See the source on GitHub</a>
+      </div>
+      <nav class="elements" aria-label="Projects">
+        <Tile symbol="Sx" label="labs" class="solid phone" />
+        {projects.map((p) => <Tile symbol={p.symbol} label={p.name} href={`#${p.name}`} />)}
+        <div class="tile next" aria-hidden="true"><span class="tile-face"><span class="tile-label">next</span></span></div>
+      </nav>
+    </section>
+
+    <div class="wrap rows">
+      {projects.map((p) => (
+        <section class="row" id={p.name} aria-labelledby={`${p.name}-title`}>
+          <div class="about">
+            <p class="name">{p.name}</p>
+            <h2 id={`${p.name}-title`}>{p.title}</h2>
+            <p class="body">{p.body}</p>
+            <p class="actions">
+              <a class="button strong" href={p.action.href} aria-label={p.action.label === 'Download' ? `Download ${p.name}` : undefined}>{p.action.label}</a>
+              <a class="button" href={p.source} aria-label={`Source of ${p.name}`}>Source</a>
+            </p>
+            <Symbol of={p.symbol} />
+          </div>
+          <Evidence symbol={p.symbol} />
+        </section>
+      ))}
+    </div>
+
+    <section class="wrap works" aria-labelledby="works-title">
+      <h2 id="works-title">What works with what</h2>
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Project</th>
+            {clients.map((c) => <th scope="col">{c}</th>)}
+            <th scope="col">Also</th>
+            <th scope="col">You need</th>
+          </tr>
+        </thead>
+        <tbody>
+          {projects.map((p) => (
+            <tr>
+              <th scope="row"><span class="project"><Symbol of={p.symbol} />{p.name}</span></th>
+              {clients.map((c) => (
+                <td><span class={p.worksWith.includes(c) ? 'yes' : 'no'}><span class="sr">{p.worksWith.includes(c) ? 'Works' : 'Not documented'}</span></span></td>
+              ))}
+              <td>{p.also}</td>
+              <td>{p.needs}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p class="legend">A dash means the project doesn't document it yet.</p>
+      <ul class="works-list">
+        {projects.map((p) => (
+          <li>
+            <Symbol of={p.symbol} />
+            <div>
+              <h3 class="sr">{p.name}</h3>
+              <p>{new Intl.ListFormat('en-GB').format([...p.worksWith, ...(p.also ? [p.also.replace('Other', 'other')] : [])])}</p>
+              <p>Needs {p.needs}</p>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <Symbol of="Stormix Labs" class="wide" />
+      <div class="stacked"><Symbol of="Stormix" /><Symbol of="Labs" /></div>
+      <div class="notes">
+        <p>Made by <a href="https://stormix.dev">Stormix</a></p>
+        <p>ink, vein, sidecanvas and sketchup are AGPL-3.0. transcripts is MIT.</p>
+        <p>SketchUp is a trademark of Trimble Inc. This is an independent project.</p>
+      </div>
+    </div>
+  </footer>
+</Base>

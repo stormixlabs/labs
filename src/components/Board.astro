@@ -1,0 +1,45 @@
+---
+const dots = Array.from({ length: 23 * 35 }, (_, i) => [((i % 35) + 1) * 24, (Math.floor(i / 35) + 1) * 24]);
+---
+
+<svg
+  class="board"
+  viewBox="0 0 853 560"
+  role="img"
+  aria-label="A sketch of a dialog with the Save button circled in pink. A note says: Make this one stand out. The agent answers: I'd make Save solid and leave Cancel outlined. Want me to change it in the code?"
+>
+  <path fill="#2d2e30" d={dots.map(([x, y]) => `M${x - 1} ${y - 1}h2v2h-2z`).join('')} />
+  <g fill="none" stroke="#888a8c" stroke-width="2">
+    <rect x="92" y="96" width="330" height="236" rx="10" />
+    <rect x="120" y="260" width="112" height="42" rx="6" />
+    <rect x="250" y="260" width="112" height="42" rx="6" />
+  </g>
+  <rect x="120" y="126" width="150" height="14" rx="7" fill="#888a8c" />
+  <rect x="120" y="156" width="274" height="10" rx="5" fill="#3a3b3d" />
+  <rect x="120" y="178" width="230" height="10" rx="5" fill="#3a3b3d" />
+  <g fill="#b8b9ba" font-size="16" text-anchor="middle">
+    <text x="176" y="286">Cancel</text>
+    <text x="306" y="286">Save</text>
+  </g>
+  <g fill="none" stroke="#ff8fab" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M240 262C262 232 362 236 380 270C392 312 330 326 286 320C232 314 222 276 258 250" />
+    <path d="M318 402C326 378 326 356 318 332M306 346L318 331L332 343" />
+  </g>
+  <rect x="196" y="408" width="236" height="84" rx="4" fill="#ff8fab" />
+  <g fill="#0b0d0e" font-size="20" font-weight="600">
+    <text x="214" y="444">Make this one</text>
+    <text x="214" y="470">stand out</text>
+  </g>
+  <g class="reply">
+    <path fill="none" stroke="#888a8c" stroke-width="2" d="M384 280C420 280 450 260 494 258" />
+    <rect x="494" y="178" width="290" height="150" rx="10" fill="#fafafa" />
+    <text x="516" y="212" fill="#5a5b5d" font-size="14" font-weight="600">Agent</text>
+    <g fill="#0b0d0e" font-size="18" font-weight="500">
+      <text x="516" y="242">I'd make Save solid and leave</text>
+      <text x="516" y="267">Cancel outlined. Want me to</text>
+      <text x="516" y="292">change it in the code?</text>
+    </g>
+    <rect x="690" y="448" width="94" height="44" rx="22" fill="#fafafa" />
+    <text x="737" y="476" fill="#0b0d0e" font-size="17" font-weight="600" text-anchor="middle">Send</text>
+  </g>
+</svg>

@@ -1,0 +1,12 @@
+---
+import symbols from '../data/symbols.json';
+
+interface Props {
+  of: keyof typeof symbols;
+  class?: string;
+}
+const { of: name, class: className } = Astro.props;
+const { d, w } = symbols[name];
+---
+
+<svg class:list={['symbol', className]} viewBox={`0 -714 ${w} 728`} aria-hidden="true"><path d={d} /></svg>

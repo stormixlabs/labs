@@ -1,0 +1,10 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "stormix-labs-site",
+  "account_id": "5b9ee0916b7f31085b2cf3fe8c64f5b8",
+  "compatibility_date": "2026-12-29",
+  "assets": { "directory": "./dist", "not_found_handling": "404-page" },
+  "routes": [{ "pattern": "labs.stormix.dev", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false
+}
