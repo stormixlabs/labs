@@ -1,0 +1,58 @@
+---
+import { createScene, type Point } from '../../lib/iso';
+
+const { at, box, line, viewBox } = createScene();
+const SIZE = 0.8;
+const ground = box([0, 0, -0.12], 5.6, 5.2, 0.12);
+const grid = Array.from({ length: 6 }, (_, i) => i + 0.3).flatMap((v) => [
+  ...(v < 5.6 ? [line([v, 0, 0], [v, 5.2, 0])] : []),
+  ...(v < 5.2 ? [line([0, v, 0], [5.6, v, 0])] : []),
+]);
+const blocks = ([
+  [2.4, 4.1, 0.35], [4.5, 2.3, 0.35, 'guess'], [4.5, 0.4, 0.7], [0.4, 4.1, 0.9],
+  [2.4, 0.4, 0.55, 'calls'], [0.4, 2.3, 0.4, 'calls'], [0.4, 0.4, 0.3],
+] as [number, number, number, string?][]).map(([x, y, h, kind]) => ({ kind, sides: box([x, y, 0], SIZE, SIZE, h), top: [x + SIZE / 2, y + SIZE / 2, h] as Point }));
+
+const pulled: Point = [2.4, 2.2, 1.6];
+const target = box(pulled, SIZE, SIZE, 0.7);
+const from = at([pulled[0] + SIZE / 2, pulled[1] + SIZE / 2, pulled[2]]);
+const hole = line([2.4, 2.2, 0], [3.2, 2.2, 0], [3.2, 3, 0], [2.4, 3, 0], [2.4, 2.2, 0]);
+const threads = blocks.filter((b) => b.kind).map((b) => {
+  const [x, y] = at(b.top);
+  return { kind: b.kind, d: `M${from[0]} ${from[1]}C${from[0]} ${from[1] + 110} ${x} ${y - 120} ${x} ${y}`, x, y };
+});
+---
+
+<svg class="scene" viewBox={viewBox()} role="img" aria-label="A block named applyDiscount is lifted out of a grid of blocks. Threads show what is attached: cart.ts and checkout.ts for certain, and price.test.mjs as a guess.">
+  <g class="edge">
+    <path class="f3" d={ground.left} />
+    <path class="f4" d={ground.right} />
+    <path class="f1" d={ground.top} />
+  </g>
+  <path class="faint" d={grid.join('')} />
+  <path class="f0 accent-line dashed" d={hole} />
+  {blocks.map(({ sides }) => (
+    <g class="edge">
+      <path class="f2" d={sides.left} />
+      <path class="f3" d={sides.right} />
+      <path class="f4" d={sides.top} />
+    </g>
+  ))}
+  {threads.map(({ kind, d, x, y }) => (
+    <>
+      <path class:list={['accent-line', { dashed: kind === 'guess' }]} d={d} />
+      <circle class="accent" cx={x} cy={y} r="7" />
+    </>
+  ))}
+  <g class="edge">
+    <path class="accent-dark" d={target.left} />
+    <path class="accent" d={target.right} />
+    <path class="light" d={target.top} />
+  </g>
+  <g class="label halo">
+    <text x={from[0] + 86} y={from[1] - 52} class="strong">applyDiscount</text>
+    <text x={threads[1].x} y={threads[1].y + 126} text-anchor="middle">cart.ts</text>
+    <text x={threads[2].x + 10} y={threads[2].y + 112} text-anchor="middle">checkout.ts</text>
+    <text x={threads[0].x - 60} y={threads[0].y - 48} text-anchor="middle">price.test.mjs?</text>
+  </g>
+</svg>

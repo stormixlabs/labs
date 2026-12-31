@@ -1,0 +1,48 @@
+---
+import { createScene } from '../../lib/iso';
+
+const { box, flat, line, viewBox } = createScene();
+const [H, W, T] = [3.5, 5, 0.14];
+const slab = box([0, 0, 0], H, W, T);
+const reply = { u: 2.95, v: 0.6, w: 1.95, h: 1.2, z: 0.75 };
+const at = (u: number, v: number, z: number) => [H - v, u, z] as [number, number, number];
+const drops = [[0, 0], [0, 1], [1, 1]].map(([a, b]) => {
+  const [u, v] = [reply.u + a * reply.w, reply.v + b * reply.h];
+  return line(at(u, v, T), at(u, v, reply.z));
+});
+const card = flat(at(reply.u, reply.v, reply.z), reply.w, reply.h);
+const dots = Array.from({ length: 19 * 13 }, (_, i) => `M${((i % 19) + 1) * 25 - 1} ${(Math.floor(i / 19) + 1) * 25 - 1}h2v2h-2z`);
+---
+
+<svg class="scene" viewBox={viewBox()} role="img" aria-label="A whiteboard with a dialog drawn on it. The Save button is circled in pink, and the agent's reply floats above: Make Save solid and leave Cancel outlined?">
+  <g class="edge">
+    <path class="f3" d={slab.left} />
+    <path class="f4" d={slab.right} />
+    <path class="f1" d={slab.top} />
+  </g>
+  <g transform={flat(at(0, 0, T))}>
+    <path class="f3" d={dots.join('')} />
+    <rect class="f1 outline" x="34" y="66" width="266" height="190" />
+    <rect class="light" x="56" y="90" width="120" height="14" />
+    <rect class="f4" x="56" y="118" width="214" height="9" />
+    <rect class="f4" x="56" y="138" width="170" height="9" />
+    <rect class="outline" x="56" y="196" width="96" height="38" />
+    <rect class="outline" x="176" y="196" width="96" height="38" />
+    <g class="pale" font-size="18" font-weight="500" text-anchor="middle">
+      <text x="104" y="221">Cancel</text>
+      <text x="224" y="221">Save</text>
+    </g>
+    <path class="accent-line pen" d="M164 200C186 170 270 172 288 206C300 246 244 262 206 256C156 250 148 212 182 186" />
+    <path class="accent-line pen" d="M352 308C320 304 296 290 278 262M276 284L277 260L300 266" />
+  </g>
+  <path class="drop" d={drops.join('')} />
+  <g transform={card}>
+    <rect class="light" width="195" height="120" />
+    <g class="ink" font-size="18" font-weight="600">
+      <text x="16" y="32">Make Save solid</text>
+      <text x="16" y="56">and leave Cancel</text>
+      <text x="16" y="80">outlined?</text>
+    </g>
+    <text x="16" y="105" fill="#5a5b5d" font-size="14" font-weight="500">Agent</text>
+  </g>
+</svg>
