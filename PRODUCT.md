@@ -34,4 +34,4 @@ One person's growing set of tools that people and coding agents use together. Ev
 
 ## Evidence on Hand
 
-Project READMEs, the five isometric scenes in `src/components/scenes`, and `src/data/projects.ts`. There are no testimonials, user numbers or sponsors, so don't imply any.
+Project READMEs, the five isometric scenes in `bench/bench.blood`, and `src/data/tools.ts`. There are no testimonials, user numbers or sponsors, so don't imply any.
