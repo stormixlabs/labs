@@ -29,7 +29,7 @@ export const tools: Tool[] = [
     title: "They kept breaking code they couldn't see",
     body: "Vein shows an agent what a function is attached to before it pulls. It's still rough, so expect bugs.",
     href: 'https://vein.stormix.dev',
-    source: 'https://github.com/Stormix/vein',
+    source: 'https://github.com/stormixlabs/vein',
     kind: 'Code graph',
     needs: 'Windows, Linux, Apple silicon Mac',
   },
