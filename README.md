@@ -12,7 +12,7 @@ pnpm run deploy   # build and publish to labs.stormix.dev
 
 - `bench/` holds the Blood source: `raster.blood` draws, `bench.blood` stages the tools and moves the camera, and `sound.blood` lists the moments that make a sound.
 - `src/bench/` holds the compiled module and the script that runs it, so you can work on the page without Blood. Its `sounds/` were made with ElevenLabs and only load once someone turns sound on.
-- `src/data/tools.ts` holds the words. Its order has to match the order of the tools in `bench.blood`.
+- `src/data/tools.ts` holds the words. Its order has to match the order of the tools in `bench.blood`. Each tool's `number` is its place in the periodic table at the end of the page.
 
 On the bench, dots mean something isn't there yet: a draft, a guess or something half forgotten. Everything else is solid.
 

@@ -2,6 +2,8 @@ export const org = 'https://github.com/stormixlabs';
 
 export interface Tool {
   symbol: 'In' | 'Vn' | 'Sc' | 'Sk' | 'Tr';
+  /** Its place in the periodic table: the real one if the symbol exists, otherwise a similar symbol's. */
+  number: number;
   name: string;
   title: string;
   body: string;
@@ -15,6 +17,7 @@ export interface Tool {
 export const tools: Tool[] = [
   {
     symbol: 'In',
+    number: 49,
     name: 'ink',
     title: 'I wanted to draw with my agents',
     body: "Ink is a design editor we share. They try a version, I fix it, and we're both on the same canvas.",
@@ -25,6 +28,7 @@ export const tools: Tool[] = [
   },
   {
     symbol: 'Vn',
+    number: 23,
     name: 'vein',
     title: "They kept breaking code they couldn't see",
     body: "Vein shows an agent what a function is attached to before it pulls. It's still rough, so expect bugs.",
@@ -35,6 +39,7 @@ export const tools: Tool[] = [
   },
   {
     symbol: 'Sc',
+    number: 21,
     name: 'sidecanvas',
     title: 'Some things are quicker to circle',
     body: 'Sidecanvas is a whiteboard for each repo. I mark it up and press Send, and the agent answers on the board.',
@@ -45,6 +50,7 @@ export const tools: Tool[] = [
   },
   {
     symbol: 'Sk',
+    number: 14,
     name: 'sketchup',
     title: "I'd rather ask for a wall than draw one",
     body: 'So my agent can look at the model I have open in SketchUp, measure it and build in it.',
@@ -54,6 +60,7 @@ export const tools: Tool[] = [
   },
   {
     symbol: 'Tr',
+    number: 73,
     name: 'transcripts',
     title: 'We already solved this last month',
     body: "Transcripts searches every old Claude Code, Codex and Cursor session on my machine, so we don't solve it twice.",

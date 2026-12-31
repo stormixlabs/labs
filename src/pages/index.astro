@@ -2,6 +2,7 @@
 import { Image } from 'astro:assets';
 import still from '../bench/still.webp';
 import Logo from '../components/Logo.astro';
+import PeriodicTable from '../components/PeriodicTable.astro';
 import Symbol from '../components/Symbol.astro';
 import { org, tools } from '../data/tools';
 import Base from '../layouts/Base.astro';
@@ -45,27 +46,31 @@ import Base from '../layouts/Base.astro';
     </div>
     <section class="end">
       <h2>Take whatever annoys you too</h2>
-      <table>
-        <thead class="sr">
-          <tr><th scope="col">Symbol</th><th scope="col">Tool</th><th scope="col">What it is</th><th scope="col">What you need</th></tr>
-        </thead>
-        <tbody>
-          {tools.map((tool) => (
-            <tr>
-              <td><Symbol of={tool.symbol} /></td>
-              <th scope="row"><a href={tool.href}>{tool.name}</a></th>
-              <td>{tool.kind}</td>
-              <td>{tool.needs}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <ul class="tiles">
+        {tools.map((tool) => (
+          <li>
+            <a class={`tile ${tool.name}`} href={tool.href}>
+              <strong>{tool.name}</strong>
+              <span>{tool.kind}</span>
+              <span>{tool.needs}</span>
+              <Symbol of={tool.symbol} />
+            </a>
+          </li>
+        ))}
+        <li>
+          <a class="tile next" href={org}>
+            <strong>Whatever annoys me next</strong>
+            <span>It'll show up on GitHub</span>
+          </a>
+        </li>
+      </ul>
+      <PeriodicTable />
       <footer>
+        <Logo />
         <p>Made by <a href="https://stormix.dev">Stormix</a>. The bench is drawn live in <a href="https://blood-lang.org">Blood</a>.</p>
-        <p>ink, vein, sidecanvas and sketchup are AGPL-3.0. transcripts is MIT.</p>
+        <p>ink, vein, sidecanvas and sketchup are <span>AGPL-3.0</span>. transcripts is MIT.</p>
         <p>SketchUp is a trademark of Trimble Inc. This is an independent project.</p>
       </footer>
-      <Symbol of="Stormix Labs" class="word" />
     </section>
   </main>
   <script src="../bench/bench.ts"></script>
