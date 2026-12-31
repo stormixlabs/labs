@@ -19,7 +19,7 @@ export const tools: Tool[] = [
     title: 'I wanted to draw with my agents',
     body: "Ink is a design editor we share. They try a version, I fix it, and we're both on the same canvas.",
     href: 'https://ink.stormix.dev',
-    source: 'https://github.com/Stormix/ink',
+    source: 'https://github.com/stormixlabs/ink',
     kind: 'Design editor',
     needs: 'Windows, Apple silicon Mac',
   },
