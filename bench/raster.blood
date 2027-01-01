@@ -23,6 +23,8 @@ pub enum Paint {
     Sign { n: u64, across: f32, down: f32 }
     Hole { u0: f32, u1: f32, v0: f32, v1: f32 }
     Page
+    /// Cut to a point: the sides slope from the middle of the top edge down to `eave`, a share of the height.
+    Gable { eave: f32 }
 }
 
 /// `tone` runs from the page's black to the full colour. `there` is how much of the thing exists yet,
@@ -154,6 +156,7 @@ pub fn Screen.face(mut s: Screen, o: P3, a: P3, b: P3, side: Side, dye: Dye, pai
     let line = lined && ua > 5.0 && va > 5.0
     let solid = dye.there >= 1.0
     let plain = paint is .Plain
+    let eave = if paint is .Gable { eave } { eave } else { 0.0 }
     for y in ya..yb {
         let dy = y.to_f32() + 0.5 - y0
         let dx = xa.to_f32() + 0.5 - x0
@@ -173,7 +176,7 @@ pub fn Screen.face(mut s: Screen, o: P3, a: P3, b: P3, side: Side, dye: Dye, pai
         let dn = du * na + dv * nb
         let i = y * s.w + first
         for x in first..past {
-            if n > s.near[i] && (solid || !absent(s, dye.there, x, y)) {
+            if n > s.near[i] && v >= eave * (u - 0.5).abs() * 2.0 && (solid || !absent(s, dye.there, x, y)) {
                 s.near[i] = n
                 let c = if plain { fill } else { printed(s, paint, u, v, fill, mark) }
                 if line {
@@ -209,6 +212,7 @@ fn letter(s: Screen, n: u64, u: f32, v: f32) -> f32 {
 fn printed(s: Screen, paint: Paint, u: f32, v: f32, fill: u32, mark: u32) -> u32 {
     match paint {
         .Plain => fill
+        .Gable { .. } => fill
         .Letters { n } => blend(fill, mark, letter(s, n, u, v))
         .Sign { n, across, down } => {
             let tx = u * across

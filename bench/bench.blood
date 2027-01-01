@@ -256,80 +256,157 @@ fn draw_board(mut b: Bench, p: Spot) {
     }
 }
 
-/// A room that builds itself. Each wall starts as dots and sets as it reaches full height.
-fn draw_room(mut b: Bench, p: Spot) {
-    let t = std.f32.fract(b.age / 10.0 + 0.94) * 10.0
-    let gone = 1.0 - ease((t - 9.2) * 1.5)
-    let thick = 0.18
-    let wall = 2.5
-    put(mut b, p, 0.0, 0.0, 0.0, 4.0, 3.0, 0.04, dye(0.2, WHITE))
-    let stages: [f32; 4] = [ease(t * 0.9), ease((t - 0.5) * 0.9), ease((t - 1.0) * 0.9), ease((t - 1.5) * 0.9)]
-    let door = ease((t - 2.8) * 1.6)
-    let pane = ease((t - 3.4) * 1.6)
-    let middle = 0.41
-    for n in 0..4u64 {
-        let g = stages[n]
-        if g <= 0.0 { continue }
-        let there = std.f32.min(g * g * 1.02, gone)
-        let h = wall * (0.35 + 0.65 * g)
-        let c = draft(0.34, WHITE, there)
-        let cap = draft(0.98, WHITE, there)
-        if n == 0 {
-            put(mut b, p, 4.0 - thick, 0.0, 0.0, thick, 3.0, h, c)
-            put(mut b, p, 4.0 - thick, 0.0, h, thick, 3.0, 0.04, cap)
-        } else if n == 1 {
-            put(mut b, p, 0.0, 3.0 - thick, 0.0, 4.0, thick, h, c)
-            put(mut b, p, 0.0, 3.0 - thick, h, 4.0, thick, 0.04, cap)
-        } else if n == 2 {
-            b.screen.box(p.at(0.0, 0.0, 0.0), 4.0 * p.s, thick * p.s, h * p.s, c, .Plain, .Plain, .Hole { u0: 0.225, u1: 0.45, v0: 1.0 - 0.82 * door, v1: 1.02 })
-            put(mut b, p, 0.0, 0.0, h, 4.0, thick, 0.04, cap)
-        } else {
-            b.screen.box(p.at(0.0, 0.0, 0.0), thick * p.s, 3.0 * p.s, h * p.s, c, .Plain, .Hole { u0: 0.3, u1: 0.733, v0: middle - 0.21 * pane, v1: middle + 0.21 * pane }, .Plain)
-            put(mut b, p, 0.0, 0.0, h, thick, 3.0, 0.04, cap)
-        }
-    }
+/// The near corner of the house, how far it runs back each way, and how tall its walls and its roof are.
+const HOUSE: (f32, f32) = (0.5, 1.35)
+const LENGTH: f32 = 3.2
+const DEPTH: f32 = 2.6
+const EAVE: f32 = 1.35
+const RIDGE: f32 = 1.1
+
+/// A flat opening on a wall: `.Right` runs along y, `.Left` along x.
+fn opening(mut b: Bench, p: Spot, o: lab.raster.P3, across: f32, down: f32, side: lab.raster.Side, there: f32) {
+    let wide = across * p.s
+    let (corner, along) = if side == .Right { (p.at(o.x, o.y, o.z), at(0.0, wide, 0.0)) } else { (p.at(o.x + across, o.y, o.z), at(0.0 - wide, 0.0, 0.0)) }
+    b.screen.face(corner, along, at(0.0, 0.0, 0.0 - down * p.s), side, draft(0.0, WHITE, there), .Plain, true)
 }
 
-/// One floor, three rooms, three agents. Each raises its own walls while the others raise theirs, and a room's floor lights once its walls have set.
-fn draw_site(mut b: Bench, p: Spot) {
-    let t = std.f32.fract(b.age / 9.0 + 0.05) * 9.0
-    let gone = 1.0 - ease((t - 8.2) * 1.5)
-    let thick = 0.14
-    let wall = 1.15
-    let bay = 1.38
-    let deep = 3.0
-    put(mut b, p, 0.0, 0.0, 0.0, deep, bay * 3.0 + thick, 0.04, dye(0.2, WHITE))
-    let first = ease((t - 0.5) * 1.1)
-    if first > 0.0 {
-        let h = wall * (0.35 + 0.65 * first)
-        let there = std.f32.min(first * first * 1.02, gone)
-        put(mut b, p, 0.0, 0.0, 0.0, deep - thick, thick, h, draft(0.34, WHITE, there))
-        put(mut b, p, 0.0, 0.0, h, deep - thick, thick, 0.04, draft(0.98, WHITE, there))
+/// A paper-white house made by pushing and pulling: a rectangle becomes a block, a line across its top becomes a ridge, and a wing slides out of a wall.
+fn draw_house(mut b: Bench, p: Spot) {
+    let t = std.f32.fract(b.age / 10.0 + 0.19) * 10.0
+    let gone = 1.0 - ease((t - 9.2) * 1.5)
+    let paper = draft(0.98, WHITE, gone)
+    let (x, y) = HOUSE
+    let pulled = ease((t - 1.1) * 0.9)
+    let ruled = ease((t - 2.5) * 2.0)
+    let raised = ease((t - 3.1) * 0.95)
+    let slid = ease((t - 4.6) * 1.1)
+    let stacked = ease((t - 5.9) * 1.7)
+    let cut = ease((t - 6.5) * 1.6)
+    let eave = EAVE * pulled
+    let rise = RIDGE * raised
+    let half = DEPTH * 0.5
+    // The rectangle on the ground, drawn in one go.
+    let outline: [(f32, f32, f32, f32); 4] = [
+        (x, y, LENGTH, 0.0), (x + LENGTH, y, 0.0, DEPTH), (x + LENGTH, y + DEPTH, 0.0 - LENGTH, 0.0), (x, y + DEPTH, 0.0, 0.0 - DEPTH),
+    ]
+    let drawn = std.f32.clamp(t / 0.9, 0.0, 1.0) * 4.0
+    let pen = at(x, y, 0.1)
+    for n in 0..4u64 {
+        let g = std.f32.clamp(drawn - n.to_f32(), 0.0, 1.0)
+        if g <= 0.0 { break }
+        let (x0, y0, w, d) = outline[n]
+        pen = at(x0 + w * g, y0 + d * g, 0.1)
+        if pulled <= 0.0 { stroke(mut b, p, at(x0, y0, 0.02), at(pen.x, pen.y, 0.02), 0.05, draft(0.98, WHITE, gone)) }
     }
-    for n in 0..3u64 {
-        let y = n.to_f32() * bay
-        let begun = t - 0.5 - n.to_f32() * 0.25
-        let lit = ease((begun - 2.6) * 1.8)
-        if lit > 0.0 { put(mut b, p, thick, y + thick, 0.04, deep - thick * 2.0, bay - thick, 0.02, draft(0.55, BLUE, std.f32.min(lit, gone))) }
-        // The back wall, the wall shared with the next room, then the front wall, which stops short for a doorway.
-        let last = if n == 2 { thick } else { 0.0 }
-        let walls: [(f32, f32, f32, f32); 3] = [
-            (deep - thick, y, thick, bay + last), (0.0, y + bay, deep - thick, thick), (0.0, y + thick, thick, bay * 0.5),
-        ]
-        let hover = at(deep * 0.5, y + bay * 0.5 + thick * 0.5, wall + 0.9)
-        let hand = hover
-        for j in 0..3u64 {
-            let (x0, y0, w, d) = walls[j]
-            let g = ease((begun - j.to_f32() * 0.7) * 1.1)
-            hand = lab.raster.mix(hand, at(x0 + w * 0.5, y0 + d * 0.5, wall + 0.45), ease((begun - j.to_f32() * 0.7 + 0.3) * 3.0))
-            if g <= 0.0 { continue }
-            let there = std.f32.min(g * g * 1.02, gone)
-            let h = wall * (0.35 + 0.65 * g)
-            put(mut b, p, x0, y0, 0.0, w, d, h, draft(0.34, WHITE, there))
-            put(mut b, p, x0, y0, h, w, d, 0.04, draft(0.98, WHITE, there))
+    if eave > 0.01 {
+        let full = eave + rise
+        b.screen.face(p.at(x + LENGTH, y, eave), at(0.0 - LENGTH * p.s, 0.0, 0.0), at(0.0, 0.0, 0.0 - eave * p.s), .Left, paper, .Plain, true)
+        b.screen.face(p.at(x, y, full), at(0.0, DEPTH * p.s, 0.0), at(0.0, 0.0, 0.0 - full * p.s), .Right, paper, .Gable { eave: rise / full }, true)
+        if ruled < 1.0 {
+            b.screen.face(p.at(x + LENGTH, y, eave), at(0.0, DEPTH * p.s, 0.0), at(0.0 - LENGTH * p.s, 0.0, 0.0), .Top, paper, .Plain, true)
+            if ruled > 0.0 { stroke(mut b, p, at(x, y + half, eave), at(x + LENGTH * ruled, y + half, eave), 0.04, draft(0.0, WHITE, gone)) }
+        } else {
+            let along = at(0.0 - LENGTH * p.s, 0.0, 0.0)
+            b.screen.face(p.at(x + LENGTH, y, eave), along, at(0.0, half * p.s, rise * p.s), .Top, paper, .Plain, true)
+            b.screen.face(p.at(x + LENGTH, y + DEPTH, eave), along, at(0.0, 0.0 - half * p.s, rise * p.s), .Right, paper, .Plain, true)
         }
-        hand = lab.raster.mix(hand, hover, lit)
+    }
+    // The wing starts as a rectangle on the long wall.
+    let (wing, wide, tall) = (x + 0.35, 1.3f32, 0.92f32)
+    let out = 1.1 * slid
+    let marked = ease((t - 4.2) * 3.0)
+    if out > 0.01 { put(mut b, p, wing, y - out, 0.0, wide, out, tall, paper) } else if marked > 0.0 {
+        stroke(mut b, p, at(wing, y, 0.0), at(wing, y, tall * marked), 0.04, draft(0.0, WHITE, gone))
+        stroke(mut b, p, at(wing + wide, y, 0.0), at(wing + wide, y, tall * marked), 0.04, draft(0.0, WHITE, gone))
+        stroke(mut b, p, at(wing, y, tall * marked), at(wing + wide, y, tall * marked), 0.04, draft(0.0, WHITE, gone))
+    }
+    // The chimney comes up through the slope.
+    if stacked > 0.0 { put(mut b, p, x + 2.35, y + 0.5, EAVE, 0.38, 0.38, 0.3 + 1.0 * stacked, paper) }
+    if cut > 0.0 {
+        opening(mut b, p, at(x - 0.01, y + 0.4, 1.1), 0.75, 0.7 * cut, .Right, gone)
+        opening(mut b, p, at(x - 0.01, y + 1.55, 1.1), 0.62, 1.1 * cut, .Right, gone)
+        opening(mut b, p, at(x + 2.1, y - 0.01, 1.05), 0.7, 0.6 * cut, .Left, gone)
+        opening(mut b, p, at(wing + 0.25, y - out - 0.01, 0.72), 0.8, 0.45 * cut, .Left, gone)
+    }
+    // The height is measured while it changes. From afar the line would only cut across the next block.
+    let top = eave + rise
+    let close = 1.0 - ease((b.stop - 4.0).abs() * 2.5)
+    if top > 0.05 && close > 0.0 {
+        let (mx, my) = (x - 0.3, y + DEPTH + 0.12)
+        let c = draft(0.72, WHITE, gone * close)
+        stroke(mut b, p, at(mx, my, 0.0), at(mx, my, top), 0.055, c)
+        for z in [0.0f32, eave, top] { stroke(mut b, p, at(mx + 0.11, my - 0.11, z), at(mx - 0.11, my + 0.11, z), 0.055, c) }
+    }
+    // The pointer holds whatever is moving.
+    let block = at(x + LENGTH * 0.5, y + half, eave + 0.1)
+    let rule = at(x + LENGTH * ruled, y + half, eave + 0.1)
+    let ridge = at(x + LENGTH * 0.5, y + half, top + 0.1)
+    let wall = at(wing + wide * 0.5, y - out - 0.05, tall * 0.55)
+    let pot = at(x + 2.54, y + 0.69, EAVE + 0.4 + stacked)
+    let away = at(x - 0.3, y - 0.6, 1.2)
+    let hand = lab.raster.mix(pen, block, ease((t - 0.85) * 4.0))
+    hand = lab.raster.mix(hand, rule, ease((t - 2.2) * 4.0))
+    hand = lab.raster.mix(hand, ridge, ease((t - 2.95) * 5.0))
+    hand = lab.raster.mix(hand, wall, ease((t - 4.1) * 3.0))
+    hand = lab.raster.mix(hand, pot, ease((t - 5.55) * 3.0))
+    hand = lab.raster.mix(hand, away, ease((t - 6.5) * 2.0))
+    b.screen.pointer(p.at(hand.x, hand.y, hand.z), 0.42 * p.s, draft(0.98, WHITE, ease(t * 4.0) * gone))
+}
+
+const FLOORS: u64 = 3
+const PIECES: u64 = 6
+/// Each floor's slab: where it starts and how far it runs. The middle one hangs over the ground floor.
+const SLABS: [(f32, f32, f32, f32); 3] = [(0.55, 0.7, 2.5, 2.5), (0.2, 0.0, 3.1, 3.4), (0.9, 0.85, 2.1, 2.4)]
+/// What stands on each floor, in the order its agent builds it. The last value marks glass.
+const FRAME: [(f32, f32, f32, f32, bool); 18] = [
+    (1.5, 1.6, 1.3, 1.3, false), (2.8, 0.78, 0.17, 0.17, false), (1.72, 0.78, 0.17, 0.17, false)
+    (0.63, 0.78, 0.17, 0.17, false), (0.63, 1.86, 0.17, 0.17, false), (0.63, 2.95, 0.17, 0.17, false)
+
+    (3.12, 0.08, 0.1, 3.24, false), (0.28, 3.22, 2.84, 0.1, false), (1.75, 0.08, 1.37, 0.1, false)
+    (0.38, 0.08, 1.37, 0.1, true), (0.28, 0.08, 0.1, 1.9, true), (0.28, 1.98, 0.1, 1.24, false)
+
+    (2.82, 0.93, 0.1, 2.24, false), (0.98, 3.07, 1.84, 0.1, false), (1.08, 2.0, 1.74, 0.1, false)
+    (1.9, 0.93, 0.92, 0.1, false), (0.98, 0.93, 0.1, 1.07, true), (0.98, 2.1, 0.1, 0.5, false)
+]
+
+/// When a floor's agent starts a piece, in seconds into the loop.
+fn piece_start(floor: u64, piece: u64) -> f32 { 0.9 + floor.to_f32() * 0.17 + piece.to_f32() * 0.62 }
+
+/// An exploded building. Three agents each build their own floor at the same time, then the floors drop into place.
+fn draw_floors(mut b: Bench, p: Spot) {
+    let t = std.f32.fract(b.age / 11.0 + 0.05) * 11.0
+    let gone = 1.0 - ease((t - 10.2) * 1.5)
+    let slab = 0.1
+    let wall = 0.5
+    let gap = 0.42
+    let made = std.f32.min(ease(t * 1.6) * 1.02, gone)
+    let base = 0.0
+    for n in 0..FLOORS {
+        let (sx, sy, sw, sd) = SLABS[n]
+        if n > 0 {
+            let fall = std.f32.clamp((t - 6.25 - n.to_f32() * 0.3) * 2.0, 0.0, 1.0)
+            let open = gap * (1.0 - fall * fall)
+            // Dotted guides show where a floating floor will land.
+            if open > 0.02 {
+                for (gx, gy) in [(sx, sy), (sx + sw, sy), (sx, sy + sd)] { stroke(mut b, p, at(gx, gy, base), at(gx, gy, base + open), 0.035, draft(0.9, BLUE, 0.55 * made)) }
+            }
+            base += open
+        }
+        put(mut b, p, sx, sy, base, sw, sd, slab, draft(0.98, WHITE, made))
+        let foot = base + slab
+        let hover = at(sx - 0.1, sy + sd * 0.75, foot + wall * 0.7)
+        let hand = hover
+        for j in 0..PIECES {
+            let (x, y, w, d, glass) = FRAME[n * PIECES + j]
+            let begun = t - piece_start(n, j)
+            hand = lab.raster.mix(hand, at(x + w * 0.5, y + d * 0.5, foot + wall + 0.1), ease((begun + 0.3) * 3.5))
+            let g = ease(begun * 1.3)
+            if g <= 0.0 { continue }
+            put(mut b, p, x, y, foot, w, d, wall * (0.35 + 0.65 * g), draft(if glass { 0.46 } else { 0.34 }, if glass { BLUE } else { WHITE }, std.f32.min(g * g * 1.02, gone)))
+        }
+        hand = lab.raster.mix(hand, hover, ease((t - piece_start(n, PIECES) - 0.2) * 2.0))
         b.screen.pointer(p.at(hand.x, hand.y, hand.z), 0.42 * p.s, draft(0.98, BLUE, ease(t * 2.0) * gone))
+        base = foot + wall
     }
 }
 
@@ -375,8 +452,8 @@ fn draw(mut b: Bench) {
             1 => draw_ink(mut b, Spot { x: x + 0.12, y: y + 0.1, z: top, s: 0.8 })
             2 => draw_vein(mut b, Spot { x: x + 0.15, y: y + 0.3, z: top, s: 0.7 })
             3 => draw_board(mut b, Spot { x: x + 0.7, y: y + 0.1, z: top, s: 0.8 })
-            4 => draw_room(mut b, Spot { x: x + 0.25, y: y + 0.7, z: top, s: 0.92 })
-            5 => draw_site(mut b, Spot { x: x + 0.72, y: y + 0.15, z: top, s: 0.9 })
+            4 => draw_house(mut b, Spot { x: x + 0.15, y: y + 0.15, z: top, s: 0.92 })
+            5 => draw_floors(mut b, Spot { x: x + 0.45, y: y + 0.55, z: top, s: 0.92 })
             _ => draw_archive(mut b, Spot { x: x + 0.35, y: y + 0.55, z: top, s: 0.95 })
         }
     }
@@ -414,16 +491,19 @@ fn cues(b: Bench, dt: f32) -> u32 {
             if passed(b, dt, 7.0, 3.25) { heard |= lab.sound.PART }
         }
         4 => {
-            for n in 0..4u64 { if passed(b, dt, 10.0, 0.6 + 1.02 + 0.5 * n.to_f32()) { heard |= lab.sound.WALL } }
-            if passed(b, dt, 10.0, 0.6 + 0.12) || passed(b, dt, 10.0, 0.6 + 9.2) { heard |= lab.sound.DOTS }
-            if passed(b, dt, 10.0, 0.6 + 3.2) || passed(b, dt, 10.0, 0.6 + 3.8) { heard |= lab.sound.PART }
+            let begin = 1.9
+            if passed(b, dt, 10.0, 10.0 - begin) { heard |= lab.sound.PEN }
+            for when in [2.1f32, 4.05, 5.45] { if passed(b, dt, 10.0, when - begin) { heard |= lab.sound.WALL } }
+            for when in [6.45f32, 7.0] { if passed(b, dt, 10.0, when - begin) { heard |= lab.sound.PART } }
+            if passed(b, dt, 10.0, 9.2 - begin) { heard |= lab.sound.DOTS }
         }
         5 => {
-            for n in 0..3u64 {
-                for j in 0..3u64 { if passed(b, dt, 9.0, 0.96 + 0.25 * n.to_f32() + 0.7 * j.to_f32()) { heard |= lab.sound.WALL } }
-                if passed(b, dt, 9.0, 2.95 + 0.25 * n.to_f32()) { heard |= lab.sound.PART }
+            let begin = 0.55
+            for n in 0..FLOORS {
+                for j in 0..PIECES { if passed(b, dt, 11.0, piece_start(n, j) + 0.7 - begin) { heard |= lab.sound.WALL } }
+                if n > 0 && passed(b, dt, 11.0, 6.75 + n.to_f32() * 0.3 - begin) { heard |= lab.sound.KNOCK }
             }
-            if passed(b, dt, 9.0, 0.1) || passed(b, dt, 9.0, 7.75) { heard |= lab.sound.DOTS }
+            if passed(b, dt, 11.0, 11.0 - begin) || passed(b, dt, 11.0, 10.2 - begin) { heard |= lab.sound.DOTS }
         }
         _ => { if passed(b, dt, 3.4, 0.08) { heard |= lab.sound.PAPER } }
     }
