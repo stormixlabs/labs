@@ -20,9 +20,9 @@ One person's growing set of tools that people and coding agents use together. Ev
 
 ## Capabilities and Constraints
 
-- Five projects: ink (In), vein (Vn), sidecanvas (Sc), sketchup (Sk), transcripts (Tr). More will follow.
+- Six projects: ink (In), vein (Vn), sidecanvas (Sc), sketchup (Sk), mortar (Mo), transcripts (Tr). More will follow.
 - Vein is a work in progress and must be described as one.
-- SketchUp is a trademark of Trimble Inc., and the project is independent.
+- SketchUp is a trademark of Trimble Inc. and Archicad is a trademark of Graphisoft SE. Both projects are independent.
 - Static Astro site on Cloudflare Workers with a strict Content-Security-Policy.
 
 ## Brand Commitments
@@ -34,4 +34,4 @@ One person's growing set of tools that people and coding agents use together. Ev
 
 ## Evidence on Hand
 
-Project READMEs, the five isometric scenes in `bench/bench.blood`, and `src/data/tools.ts`. There are no testimonials, user numbers or sponsors, so don't imply any.
+Project READMEs, the six isometric scenes in `bench/bench.blood`, and `src/data/tools.ts`. There are no testimonials, user numbers or sponsors, so don't imply any.

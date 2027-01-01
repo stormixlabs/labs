@@ -1,11 +1,11 @@
-# Rasterizes the lettering into six 128x128 masks. Mask 0 lies on top of the Sx block.
+# Rasterizes the lettering into seven 128x128 masks. Mask 0 lies on top of the Sx block.
 #   uv run --with pillow python bench/letters.py SpaceGrotesk-VariableFont_wght.ttf
 import sys
 from PIL import Image, ImageDraw, ImageFont
 S=128; K=8; out=bytearray()
 def font(px):
     f=ImageFont.truetype(sys.argv[1],px); f.set_variation_by_axes([600]); return f
-for i,t in enumerate(("Sx","In","Vn","Sc","Sk","Tr")):
+for i,t in enumerate(("Sx","In","Vn","Sc","Sk","Mo","Tr")):
     im=Image.new("L",(S*K,S*K),0); d=ImageDraw.Draw(im)
     def put(txt,h_cap,x,base,track=-.045,sx=1.0):
         f=font(int(h_cap/.7)); layer=Image.new("L",(S*K*2,S*K),0); g=ImageDraw.Draw(layer); cx=0

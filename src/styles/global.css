@@ -45,6 +45,7 @@ canvas { position: relative; display: none; image-rendering: pixelated; }
 .ink { --accent: #a48cff; }
 .vein { --accent: #ff5269; }
 .sidecanvas { --accent: #ff8fab; }
+.mortar { --accent: #46beff; }
 .transcripts { --accent: #ffd23f; }
 .opening { align-items: flex-start; }
 .opening > div { width: min(640px, 100%); padding-top: 132px; }
@@ -60,14 +61,14 @@ h1 { font-size: clamp(46px, 5.9vw, 86px); line-height: 0.98; }
 
 .end { position: relative; z-index: 2; padding: 120px var(--gutter) 0; overflow: hidden; background: var(--ground); }
 .end h2 { font-size: clamp(38px, 5vw, 72px); line-height: 1; }
-.tiles { display: grid; grid-template-columns: repeat(6, 1fr); margin-top: 64px; padding: 0; list-style: none; }
+.tiles { display: grid; grid-template-columns: repeat(7, 1fr); margin-top: 64px; padding: 0; list-style: none; }
 .tiles li { display: grid; container-type: inline-size; }
 .tile { position: relative; z-index: 0; display: flex; flex-direction: column; min-height: 142cqw; padding: 11cqw; overflow: hidden; background: var(--accent); color: var(--ground); font-size: 16px; line-height: 1.35; text-decoration: none; }
 .tile.sketchup, .periodic .sketchup { --accent: var(--soft); }
-.tile strong { margin-bottom: 8px; font-size: 24px; font-weight: 600; line-height: 1.1; letter-spacing: -0.02em; }
+.tile strong { margin-bottom: 8px; font-size: clamp(18px, 13.5cqw, 24px); font-weight: 600; line-height: 1.1; letter-spacing: -0.02em; }
 .tile span { text-wrap: balance; }
 .tile span:last-of-type { margin-bottom: 20px; }
-.tile .symbol { align-self: flex-start; height: 48cqw; margin-top: auto; }
+.tile .symbol { align-self: flex-start; max-width: 100%; height: 48cqw; margin-top: auto; }
 /* Fills the tile from the floor up, with the bench's dots along its edge. */
 .tile::before { position: absolute; z-index: -1; inset: 0 0 -144px; background: var(--mark); mask: url('./dither.png') 0 0 / 24px 144px repeat-x, linear-gradient(#000 0 0) 0 144px no-repeat; transform: translateY(100%); transition: transform 0.5s cubic-bezier(0.16, 1, 0.3, 1); content: ''; }
 /* Dots mean it isn't there yet. */

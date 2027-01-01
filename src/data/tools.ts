@@ -1,7 +1,7 @@
 export const org = 'https://github.com/stormixlabs';
 
 export interface Tool {
-  symbol: 'In' | 'Vn' | 'Sc' | 'Sk' | 'Tr';
+  symbol: 'In' | 'Vn' | 'Sc' | 'Sk' | 'Mo' | 'Tr';
   /** Its place in the periodic table: the real one if the symbol exists, otherwise a similar symbol's. */
   number: number;
   name: string;
@@ -57,6 +57,16 @@ export const tools: Tool[] = [
     href: 'https://github.com/stormixlabs/sketchup-mcp',
     kind: 'SketchUp control',
     needs: 'Windows, SketchUp 2026 or 2027',
+  },
+  {
+    symbol: 'Mo',
+    number: 42,
+    name: 'mortar',
+    title: 'I love my architect friends, so I got them a crew',
+    body: 'Mortar lets several agents work in the Archicad project they have open, all at once, without undoing each other.',
+    href: 'https://github.com/stormixlabs/mortar',
+    kind: 'Archicad control',
+    needs: 'Windows, Archicad 28',
   },
   {
     symbol: 'Tr',

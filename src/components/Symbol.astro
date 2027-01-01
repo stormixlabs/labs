@@ -9,4 +9,4 @@ const { of: name, class: className } = Astro.props;
 const { d, w } = symbols[name];
 ---
 
-<svg class:list={['symbol', className]} viewBox={`0 -714 ${w} 728`} aria-hidden="true"><path d={d} /></svg>
+<svg class:list={['symbol', className]} viewBox={`0 -714 ${w} 728`} preserveAspectRatio="xMinYMax meet" aria-hidden="true"><path d={d} /></svg>

@@ -3,19 +3,20 @@ namespace lab
 
 const SIDE: f32 = 4.2
 const STEP: f32 = 4.75
-const TOOLS: u64 = 6
+const TOOLS: u64 = 7
 
 const WHITE: u8 = 0
 const PURPLE: u8 = 1
 const RED: u8 = 2
 const PINK: u8 = 3
 const YELLOW: u8 = 4
+const BLUE: u8 = 5
 
 pub struct Bench {
     screen: lab.raster.Screen
     age: f32
     stop: f32
-    lift: [f32; 6]
+    lift: [f32; 7]
     nearest: u64
 }
 
@@ -28,13 +29,13 @@ fn draft(tone: f32, hue: u8, there: f32) -> lab.raster.Dye { lab.raster.Dye { to
 @inline
 fn ease(t: f32) -> f32 { std.f32.smoothstep(0.0, 1.0, t) }
 
-/// Where each block stands. The order is Sx, In, Vn, Sc, Sk, Tr, as on the page.
-const ROW: [f32; 6] = [1.0, 1.0, 0.0, 0.0, 0.0, 1.0]
-const COLUMN: [f32; 6] = [0.0, 1.0, 1.0, 0.0, 2.0, 2.0]
+/// Where each block stands. The order is Sx, In, Vn, Sc, Sk, Mo, Tr, as on the page.
+const ROW: [f32; 7] = [1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0]
+const COLUMN: [f32; 7] = [0.0, 1.0, 1.0, 0.0, 2.0, 3.0, 2.0]
 /// Nearer blocks first, so what they hide is never painted.
-const ORDER: [u64; 6] = [3, 2, 4, 0, 1, 5]
+const ORDER: [u64; 7] = [3, 2, 4, 5, 0, 1, 6]
 /// Where the camera puts each block, as a share of the width.
-const PLACE: [f32; 6] = [0.5, 0.33, 0.67, 0.33, 0.67, 0.33]
+const PLACE: [f32; 7] = [0.5, 0.33, 0.67, 0.33, 0.67, 0.33, 0.67]
 
 fn height(tool: u64) -> f32 { if ROW[tool] > 0.5 { 2.9 } else { 1.25 } }
 
@@ -44,10 +45,10 @@ struct Shot { x: f32, y: f32, z: f32, sx: f32, sy: f32, k: f32 }
 fn shot(tool: u64, w: f32, h: f32) -> Shot {
     let tall = h > w * 0.95
     if tool == 0 {
-        let k = if tall { w / 18.5 } else { std.f32.min(w / 24.0, h / 15.0) }
+        let k = if tall { w / 22.5 } else { std.f32.min(w / 30.0, h / 15.0) }
         // On a short, wide screen the bench moves right, clear of the words.
         let aside = std.f32.max(0.0, 0.625 - h / w) * w
-        return Shot { x: 4.75, y: 6.9, z: 1.2, sx: if tall { w * 0.52 } else { w * 0.61 + aside }, sy: if tall { h * 0.7 } else { h * 0.64 }, k }
+        return Shot { x: 4.75, y: 6.9, z: 1.2, sx: if tall { w * 0.43 } else { std.f32.min(w * 0.515 + aside, w - 14.4 * k) }, sy: if tall { h * 0.7 } else { h * 0.64 }, k }
     }
     let k = if tall { w / 9.0 } else { std.f32.min(w / 11.8, h / 6.9) }
     Shot {
@@ -58,10 +59,10 @@ fn shot(tool: u64, w: f32, h: f32) -> Shot {
 
 fn aim(mut b: Bench) {
     let (w, h) = (b.screen.w.to_f32(), b.screen.h.to_f32())
-    let s = std.f32.clamp(b.stop, 0.0, 5.0)
+    let s = std.f32.clamp(b.stop, 0.0, 6.0)
     let from = std.f32.floor(s)
     let a = shot(from.to_u64(), w, h)
-    let c = shot(std.num.min(from.to_u64() + 1, 5), w, h)
+    let c = shot(std.num.min(from.to_u64() + 1, 6), w, h)
     let t = ease(s - from)
     // Pulling back a little between blocks makes the move read as a flight.
     let hop = if from < 0.5 { 0.0 } else { std.f32.sin(t * 3.14159) * 0.22 }
@@ -287,6 +288,49 @@ fn draw_room(mut b: Bench, p: Spot) {
     }
 }
 
+/// One floor, three rooms, three agents. Each raises its own walls while the others raise theirs, and a room's floor lights once its walls have set.
+fn draw_site(mut b: Bench, p: Spot) {
+    let t = std.f32.fract(b.age / 9.0 + 0.05) * 9.0
+    let gone = 1.0 - ease((t - 8.2) * 1.5)
+    let thick = 0.14
+    let wall = 1.15
+    let bay = 1.38
+    let deep = 3.0
+    put(mut b, p, 0.0, 0.0, 0.0, deep, bay * 3.0 + thick, 0.04, dye(0.2, WHITE))
+    let first = ease((t - 0.5) * 1.1)
+    if first > 0.0 {
+        let h = wall * (0.35 + 0.65 * first)
+        let there = std.f32.min(first * first * 1.02, gone)
+        put(mut b, p, 0.0, 0.0, 0.0, deep - thick, thick, h, draft(0.34, WHITE, there))
+        put(mut b, p, 0.0, 0.0, h, deep - thick, thick, 0.04, draft(0.98, WHITE, there))
+    }
+    for n in 0..3u64 {
+        let y = n.to_f32() * bay
+        let begun = t - 0.5 - n.to_f32() * 0.25
+        let lit = ease((begun - 2.6) * 1.8)
+        if lit > 0.0 { put(mut b, p, thick, y + thick, 0.04, deep - thick * 2.0, bay - thick, 0.02, draft(0.55, BLUE, std.f32.min(lit, gone))) }
+        // The back wall, the wall shared with the next room, then the front wall, which stops short for a doorway.
+        let last = if n == 2 { thick } else { 0.0 }
+        let walls: [(f32, f32, f32, f32); 3] = [
+            (deep - thick, y, thick, bay + last), (0.0, y + bay, deep - thick, thick), (0.0, y + thick, thick, bay * 0.5),
+        ]
+        let hover = at(deep * 0.5, y + bay * 0.5 + thick * 0.5, wall + 0.9)
+        let hand = hover
+        for j in 0..3u64 {
+            let (x0, y0, w, d) = walls[j]
+            let g = ease((begun - j.to_f32() * 0.7) * 1.1)
+            hand = lab.raster.mix(hand, at(x0 + w * 0.5, y0 + d * 0.5, wall + 0.45), ease((begun - j.to_f32() * 0.7 + 0.3) * 3.0))
+            if g <= 0.0 { continue }
+            let there = std.f32.min(g * g * 1.02, gone)
+            let h = wall * (0.35 + 0.65 * g)
+            put(mut b, p, x0, y0, 0.0, w, d, h, draft(0.34, WHITE, there))
+            put(mut b, p, x0, y0, h, w, d, 0.04, draft(0.98, WHITE, there))
+        }
+        hand = lab.raster.mix(hand, hover, lit)
+        b.screen.pointer(p.at(hand.x, hand.y, hand.z), 0.42 * p.s, draft(0.98, BLUE, ease(t * 2.0) * gone))
+    }
+}
+
 /// A drawer of sessions. The older they are the less of them is left, until one is found.
 fn draw_archive(mut b: Bench, p: Spot) {
     let turn = b.age / 3.4
@@ -330,6 +374,7 @@ fn draw(mut b: Bench) {
             2 => draw_vein(mut b, Spot { x: x + 0.15, y: y + 0.3, z: top, s: 0.7 })
             3 => draw_board(mut b, Spot { x: x + 0.7, y: y + 0.1, z: top, s: 0.8 })
             4 => draw_room(mut b, Spot { x: x + 0.25, y: y + 0.7, z: top, s: 0.92 })
+            5 => draw_site(mut b, Spot { x: x + 0.72, y: y + 0.15, z: top, s: 0.9 })
             _ => draw_archive(mut b, Spot { x: x + 0.35, y: y + 0.55, z: top, s: 0.95 })
         }
     }
@@ -371,6 +416,13 @@ fn cues(b: Bench, dt: f32) -> u32 {
             if passed(b, dt, 10.0, 0.6 + 0.12) || passed(b, dt, 10.0, 0.6 + 9.2) { heard |= lab.sound.DOTS }
             if passed(b, dt, 10.0, 0.6 + 3.2) || passed(b, dt, 10.0, 0.6 + 3.8) { heard |= lab.sound.PART }
         }
+        5 => {
+            for n in 0..3u64 {
+                for j in 0..3u64 { if passed(b, dt, 9.0, 0.96 + 0.25 * n.to_f32() + 0.7 * j.to_f32()) { heard |= lab.sound.WALL } }
+                if passed(b, dt, 9.0, 2.95 + 0.25 * n.to_f32()) { heard |= lab.sound.PART }
+            }
+            if passed(b, dt, 9.0, 0.1) || passed(b, dt, 9.0, 7.75) { heard |= lab.sound.DOTS }
+        }
         _ => { if passed(b, dt, 3.4, 0.08) { heard |= lab.sound.PAPER } }
     }
     heard
@@ -391,7 +443,7 @@ pub fn lab_rest(id: u64, stop: f32) -> bool {
 
 @export("lab_open")
 pub fn lab_open() -> u64 {
-    std.hot.box_new<Bench>(Bench { screen: lab.raster.Screen.new(), age: 0.0, stop: 0.0, lift: [0.0; 6], nearest: TOOLS })
+    std.hot.box_new<Bench>(Bench { screen: lab.raster.Screen.new(), age: 0.0, stop: 0.0, lift: [0.0; 7], nearest: TOOLS })
 }
 
 /// Takes the lettering: one 128 by 128 mask for each tool.

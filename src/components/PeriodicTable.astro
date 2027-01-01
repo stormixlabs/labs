@@ -10,7 +10,8 @@ const places = [2, 8, 8, 18, 18, 32, 32].flatMap((size, period) =>
     return { x: 18 - size + i, y: period };
   }),
 );
-const taken = tools.map((tool) => ({ ...tool, ...places[tool.number - 1] }));
+// A wide symbol such as Mo is drawn smaller, so it stays inside its place.
+const taken = tools.map((tool) => ({ ...tool, ...places[tool.number - 1], scale: Math.min(0.062, 70 / symbols[tool.symbol].w) }));
 if (taken.some((tool) => tool.x === undefined) || new Set(tools.map((tool) => tool.number)).size < tools.length) {
   throw new Error('Every tool needs its own number from 1 to 118');
 }
@@ -26,7 +27,7 @@ const cover = `M-1-1H1801V951H-1z${places.map(({ x, y }) => `M${x * 100} ${y * 1
       <a class={tool.name} href={tool.href} tabindex="-1">
         <title>{tool.name}</title>
         <rect x={tool.x * 100} y={tool.y * 100} width="90" height="90"></rect>
-        <path transform={`translate(${tool.x * 100 + 11} ${tool.y * 100 + 79}) scale(.062)`} d={symbols[tool.symbol].d}></path>
+        <path transform={`translate(${tool.x * 100 + 11} ${tool.y * 100 + 79}) scale(${tool.scale})`} d={symbols[tool.symbol].d}></path>
       </a>
     ))}
   </svg>
