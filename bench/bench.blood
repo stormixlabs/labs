@@ -45,10 +45,12 @@ struct Shot { x: f32, y: f32, z: f32, sx: f32, sy: f32, k: f32 }
 fn shot(tool: u64, w: f32, h: f32) -> Shot {
     let tall = h > w * 0.95
     if tool == 0 {
-        let k = if tall { w / 22.5 } else { std.f32.min(w / 30.0, h / 15.0) }
-        // On a short, wide screen the bench moves right, clear of the words.
+        if tall { return Shot { x: 4.75, y: 6.9, z: 1.2, sx: w * 0.43, sy: h * 0.7, k: w / 22.5 } }
+        // The bench starts to the right of the words, further right on a short, wide screen where they reach lower, and shrinks until its last block fits.
         let aside = std.f32.max(0.0, 0.625 - h / w) * w
-        return Shot { x: 4.75, y: 6.9, z: 1.2, sx: if tall { w * 0.43 } else { std.f32.min(w * 0.515 + aside, w - 14.4 * k) }, sy: if tall { h * 0.7 } else { h * 0.64 }, k }
+        let left = w * 0.61 + aside - 9.61 * std.f32.min(w / 24.0, h / 15.0)
+        let k = std.f32.min(h / 15.0, (w * 0.985 - left) / 23.73)
+        return Shot { x: 4.75, y: 6.9, z: 1.2, sx: left + 9.61 * k, sy: h * 0.64, k }
     }
     let k = if tall { w / 9.0 } else { std.f32.min(w / 11.8, h / 6.9) }
     Shot {
